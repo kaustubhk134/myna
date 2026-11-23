@@ -1,4 +1,57 @@
 import mixpanel from "mixpanel-browser";
+import dayjs from "dayjs";
+
+/** Max length for report names (raised to fit geography + date range). */
+export const REPORT_NAME_MAX_LENGTH = 80;
+
+/** Strip file extension for default report naming. */
+export const getFileBaseName = (fileName) => {
+  if (!fileName || typeof fileName !== "string") return "";
+  const lastDot = fileName.lastIndexOf(".");
+  if (lastDot <= 0) return fileName;
+  return fileName.slice(0, lastDot);
+};
+
+const formatDateRangeSuffix = (startDate, endDate) => {
+  if (!startDate || !endDate) return "";
+  const start = dayjs(startDate).format("YYYYMMDD");
+  const end = dayjs(endDate).format("YYYYMMDD");
+  if (start === "Invalid Date" || end === "Invalid Date") return "";
+  return `_${start}-${end}`;
+};
+
+/**
+ * Build a default report name from the active input type.
+ * Priority: uploaded file → geography hierarchy → drawn polygon.
+ */
+export const buildDefaultReportName = ({
+  uploadedSourceFileName,
+  selectedState,
+  selectedCounty,
+  selectedLocality,
+  newPolygon,
+  startDate,
+  endDate,
+}) => {
+  let base = "";
+
+  if (uploadedSourceFileName) {
+    base = getFileBaseName(uploadedSourceFileName);
+  } else if (selectedState) {
+    const parts = [selectedState];
+    if (selectedCounty) parts.push(selectedCounty);
+    if (selectedLocality) parts.push(selectedLocality);
+    base = parts.join("_");
+  } else if (newPolygon) {
+    base = "Polygon Report";
+  }
+
+  if (!base) return "";
+
+  const withDates = `${base}${formatDateRangeSuffix(startDate, endDate)}`;
+  return withDates.slice(0, REPORT_NAME_MAX_LENGTH);
+};
+
 export const recordVisit = () => {
   if (!localStorage.getItem("visited")) {
     localStorage.setItem("visited", true);

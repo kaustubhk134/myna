@@ -56,7 +56,11 @@ import InstructionModal from "./InstructionModal";
 import { Link } from "react-router-dom";
 import { CloseOutlined } from "@mui/icons-material";
 import { district, statesList } from "./staticLists/staticLists";
-import { createTrack } from "./helpers/helperFunctions";
+import {
+  createTrack,
+  buildDefaultReportName,
+  REPORT_NAME_MAX_LENGTH,
+} from "./helpers/helperFunctions";
 import dayjs from 'dayjs';
 import { getAreaOfPolygon } from 'geolib';
 import { open, openDbf, openShp, read } from 'shapefile';
@@ -100,12 +104,16 @@ function Main(props) {
   const removeFile = () => {
     setUploadedgeojson(null);
     setUploadedFileName(null);
+    setUploadedSourceFileName(null);
+    setReportNameTouched(false);
     hiddenGeojsonInput.current.value = "";
     hiddenShapefileInput.current.value = "";
     handleKmlFileInput.current.value = "";
   };
   const [reportName, setReportName] = useState("");
+  const [reportNameTouched, setReportNameTouched] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState(null);
+  const [uploadedSourceFileName, setUploadedSourceFileName] = useState(null);
   const [mediumForReport, setMediumForReport] = useState(null);
   const [geoJson, setGeoJson] = useState(null);
   const [Finaldata, setFinaldata] = useState([]);
@@ -154,6 +162,7 @@ function Main(props) {
     setSelectedCounty("");
 
     setSelectedLocality("");
+    setReportNameTouched(false);
     const filteredState = district.find(
       (item) => item.state === e.target.value
     );
@@ -172,11 +181,13 @@ function Main(props) {
     const localities = district.localities;
     setLocalitiesList(localities);
     setSelectedCounty(e.target.value);
+    setReportNameTouched(false);
   };
 
   const handleLocalitySelect = (e) => {
     setMediumForReport("localityR")
     setSelectedLocality(e.target.value);
+    setReportNameTouched(false);
   };
   const sortAlphabetically = (array, origin) => {
     try {
@@ -235,16 +246,29 @@ function Main(props) {
         return;
       }
     }
-    if (!reportName || reportName.length > 35) {
-      if (reportName.length > 35) {
-        toast.error(
-          "Report Name Should be less than 35 characters including spaces"
-        );
-        return;
-      }
+    const resolvedReportName =
+      reportName?.trim() ||
+      buildDefaultReportName({
+        uploadedSourceFileName,
+        selectedState,
+        selectedCounty,
+        selectedLocality,
+        newPolygon,
+        startDate: value,
+        endDate: value2,
+      });
+
+    if (!resolvedReportName) {
       toast.error("Report Name is required to Generate the Report");
       return;
     }
+    if (resolvedReportName.length > REPORT_NAME_MAX_LENGTH) {
+      toast.error(
+        `Report Name Should be less than ${REPORT_NAME_MAX_LENGTH} characters including spaces`
+      );
+      return;
+    }
+    setReportName(resolvedReportName);
     let formData = new FormData();
     formData.append("file", geoJson);
     formData.append("start", value);
@@ -445,6 +469,8 @@ function Main(props) {
             }
             setIsZoomRequired(true);
             setUploadedFileName(compactFileName);
+            setUploadedSourceFileName(file?.name || null);
+            setReportNameTouched(false);
             setMobileOpen(false);
             const blob = new Blob([JSON.stringify(data)], {
               type: "application/json",
@@ -479,6 +505,8 @@ function Main(props) {
       }
       setIsZoomRequired(true);
       setUploadedFileName(compactFileName);
+      setUploadedSourceFileName(file?.name || null);
+      setReportNameTouched(false);
       setMobileOpen(false);
       const blob = new Blob([JSON.stringify(geojson)], {
         type: "application/json",
@@ -490,6 +518,7 @@ function Main(props) {
   };
   const handleGeographyClick = (emitter) => {
     setUploadedFileName(null);
+    setUploadedSourceFileName(null);
         setBoundary(null);
     // setDistrictJsonData(null);
     // setDistrictJsonData(null);
@@ -500,6 +529,7 @@ function Main(props) {
       setSelectedState("");
       setSelectedCounty("");
       setSelectedLocality("");
+      setReportNameTouched(false);
     }
     if (emitter === "Geography Button") {
       setShowUploadFileComponent(false);
@@ -531,12 +561,46 @@ function Main(props) {
         }
         setIsZoomRequired(true);
         setUploadedFileName(compactFileName);
+        setUploadedSourceFileName(file?.name || null);
+        setReportNameTouched(false);
         setMobileOpen(false);
       };
     } else {
       toast("Please Select Geojson file only");
     }
   };
+  const handleSetNewPolygon = (polygon) => {
+    setNewPolygon(polygon);
+    setReportNameTouched(false);
+    if (polygon) {
+      setUploadedSourceFileName(null);
+    }
+  };
+
+  // Auto-fill report name from file / geography / polygon + date range
+  useEffect(() => {
+    if (reportNameTouched) return;
+    const nextName = buildDefaultReportName({
+      uploadedSourceFileName,
+      selectedState,
+      selectedCounty,
+      selectedLocality,
+      newPolygon,
+      startDate: value,
+      endDate: value2,
+    });
+    setReportName(nextName);
+  }, [
+    uploadedSourceFileName,
+    selectedState,
+    selectedCounty,
+    selectedLocality,
+    newPolygon,
+    value,
+    value2,
+    reportNameTouched,
+  ]);
+
   useEffect(() => {
     const isUserNew = localStorage.getItem("isUserNew");
     if (isUserNew && windowWidth > 500) {
@@ -897,25 +961,6 @@ function Main(props) {
                 )}
               </FormControl>
             )}
-            {/* <FormControl>
-              <TextField
-                id="standard-basic"
-                label="Name of Report *"
-                variant="outlined"
-                value={reportName ? reportName : ""}
-                // onChange={(e) => setReportName(e.target.value)}
-                onChange={(e) => {
-                  const inputValue = e.target.value;
-                  if (inputValue.length <= 36) {
-                    setReportName(inputValue);
-                  }
-                }}
-                error={reportName.length > 35} // Show error if length exceeds 35
-                helperText={
-                  reportName.length > 35 ? "Report name cannot exceed 35 characters." : null
-                } // Only show error message
-              />
-            </FormControl> */}
             <ToastContainer />
             <Typography variant="h6" component="h2">
              <span className="gandhi-family-bold"> Date</span>
@@ -932,20 +977,22 @@ function Main(props) {
             <FormControl>
               <TextField
                 id="standard-basic"
-                label="Name of Report *"
+                label="Name of Report"
                 variant="outlined"
                 value={reportName ? reportName : ""}
-                // onChange={(e) => setReportName(e.target.value)}
                 onChange={(e) => {
                   const inputValue = e.target.value;
-                  if (inputValue.length <= 36) {
+                  if (inputValue.length <= REPORT_NAME_MAX_LENGTH) {
+                    setReportNameTouched(true);
                     setReportName(inputValue);
                   }
                 }}
-                error={reportName.length > 35} // Show error if length exceeds 35
+                error={reportName.length > REPORT_NAME_MAX_LENGTH}
                 helperText={
-                  reportName.length > 35 ? "Report name cannot exceed 35 characters." : null
-                } // Only show error message
+                  reportName.length > REPORT_NAME_MAX_LENGTH
+                    ? `Report name cannot exceed ${REPORT_NAME_MAX_LENGTH} characters.`
+                    : null
+                }
               />
             </FormControl>
             {/* <div
@@ -1115,7 +1162,7 @@ function Main(props) {
           setShowreport={setShowreport}
           setReportName={setReportName}
           setUploadedgeojson={setUploadedgeojson}
-          setNewPolygon={setNewPolygon}
+          setNewPolygon={handleSetNewPolygon}
           setUploadedFileName={setUploadedFileName}
           newPolygon={newPolygon}
           editedData={editedData}
@@ -1219,7 +1266,7 @@ function Main(props) {
               selectedCounty={selectedCounty}
               selectedLocality={selectedLocality}
               newPolygon={newPolygon}
-              setNewPolygon={setNewPolygon}
+              setNewPolygon={handleSetNewPolygon}
               setGeoJson={setGeoJson}
               setShowGeographySign={setShowGeographySign}
               setData={setUploadedgeojson}
