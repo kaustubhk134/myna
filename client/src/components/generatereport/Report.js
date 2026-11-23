@@ -62,9 +62,11 @@ function Report(props) {
     setShowreport,
     editedData,
     setEditedData,
+    selectedLocality,
     setSelectedLocality,
     setSelectedCounty,
     setSelectedState,
+    localityPin,
     startDate,
     endDate,
     area,
@@ -72,6 +74,8 @@ function Report(props) {
     mediumForReport,
     setBufferArea
   } = props;
+
+  const showDistrictBoundary = !selectedLocality;
 
 
   const isTablet = useMediaQuery({ minWidth: 106, maxWidth: 624 });
@@ -772,7 +776,7 @@ function Report(props) {
                 </Grid>
                 <Grid item xs={8} className="flex xsm:justify-end sm:justify-end  lg:justify-center md:justify-center xlg:justify-center ">
                   <div className={` my-auto`}>
-                    <div className="main-heading  text-[1.1rem] md:text-2xl lg:text-2xl xlg:text-2xl xsm:text-right sm:text-right sm:pr-[18px] xsm:pr-[18px]">
+                    <div className="main-heading text-[1.1rem] md:text-2xl lg:text-2xl xlg:text-2xl xsm:text-right sm:text-right sm:pr-[18px] xsm:pr-[18px] break-words max-w-full">
                       {reportName ? "Birds Of " + reportName : ""}
                     </div>
                     {selectedState !== "" && (
@@ -1151,13 +1155,21 @@ function Report(props) {
                     streetViewControl={false}
                     panControl={false}
                     rotateControl={false}
-                    zoom={changeLayoutForReport ? 7 : 7}
+                    zoom={selectedLocality ? 12 : 7}
                     onReady={!mapZoomOut && onMapReady}
                     initialCenter={
+                      (localityPin && {
+                        lat: localityPin.lat,
+                        lng: localityPin.lng,
+                      }) ||
                       MemoizedPolygonCenter.newBufferdata ||
                       MemoizedPolygonCenter.editedData ||
-                      MemoizedPolygonCenter.boundaryData ||
+                      (showDistrictBoundary && MemoizedPolygonCenter.boundaryData) ||
                       MemoizedPolygonCenter.formattedData ||
+                      (getHotspotAreas?.[0] && {
+                        lat: getHotspotAreas[0].latitude,
+                        lng: getHotspotAreas[0].longitude,
+                      }) ||
                       { lat: 25.21, lng: 79.32 }
                     }
                     options={mapOptions}
@@ -1165,11 +1177,11 @@ function Report(props) {
                     {/* 1. RENDER THE BUFFERED AREA (Always a Polygon because a buffer is an area) */}
 
 
-                    {/* 2. RENDER THE MAIN SHAPE (Line or Polygon) */}
-                    {(boundaryData || convertedData || editedData || formattedData) && (
+                    {/* 2. RENDER THE MAIN SHAPE (Line or Polygon) — hide district boundary for locality reports */}
+                    {((showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData) && (
                       isLine ? (
                         <Polyline
-                          path={boundaryData || convertedData || editedData || formattedData}
+                          path={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
                           strokeColor="#0000FF"
                           strokeOpacity={1.0}
                           strokeWeight={1.5}
@@ -1177,7 +1189,7 @@ function Report(props) {
                         />
                       ) : (
                         <Polygon
-                          paths={boundaryData || convertedData || editedData || formattedData}
+                          paths={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
                           strokeColor="#0000FF"
                           strokeOpacity={1.0}
                           strokeWeight={1.5}
@@ -1298,11 +1310,11 @@ function Report(props) {
                     onMapReady={onMapReady}
                     isPolygon={editedData ? true : false}
                     stateName={stateName}
-                    paths={boundaryData || editedData || convertedData || newBufferdata || formattedData}
+                    paths={(showDistrictBoundary && boundaryData) || editedData || convertedData || newBufferdata || formattedData}
                     setPolygonsCount={setPolygonsCount}
                     bufferData={props.bufferData}
                     orgPolyCoords={props.orgPolyCoords}
-                    mapBoundary={boundaryData || convertedData || editedData || formattedData}
+                    mapBoundary={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
                     newPolygon={props.newPolygon}
                     bufferArea={props.bufferArea}
                   />

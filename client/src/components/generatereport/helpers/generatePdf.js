@@ -926,8 +926,27 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     // Set the font as the default font
     pdf.setFont("GandhiFont", "bold");
     pdf.setTextColor("#ffffff");
-    const pdfReportName = reportName.toUpperCase();
-    pdf.text("BIRDS OF " + pdfReportName, 105, 18, "center");
+    const pdfReportName = (reportName || "").toUpperCase();
+    const title = "BIRDS OF " + pdfReportName;
+    // Leave clear space for SoIB + MYNA logos on the left
+    const titleMaxWidth = 152;
+    const titleCenterX = 118;
+    let titleFontSize = 18;
+    pdf.setFontSize(titleFontSize);
+    while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
+      titleFontSize -= 0.5;
+      pdf.setFontSize(titleFontSize);
+    }
+    let titleLines = pdf.splitTextToSize(title, titleMaxWidth);
+    if (titleLines.length > 2) {
+      let truncated = title;
+      while (truncated.length > 20 && titleLines.length > 2) {
+        truncated = truncated.slice(0, -5).trimEnd() + "...";
+        titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
+      }
+    }
+    const titleY = titleLines.length > 1 ? 11 : 18;
+    pdf.text(titleLines, titleCenterX, titleY, { align: "center" });
     pdf.setFontSize(12);
     if (selectedState !== "") {
       pdf.text("State: " + selectedState, 70, 27, "center");

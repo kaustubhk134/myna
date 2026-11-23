@@ -88,6 +88,36 @@ const UserController = {
     }
   },
 
+  async localityCoords(req, res) {
+    try {
+      const { state, county, locality } = req.query;
+      if (!state || !county || !locality) {
+        return res
+          .status(400)
+          .json({ message: "state, county, and locality are required" });
+      }
+      const row = await Kinnaur.findOne({
+        attributes: ["locality", "localityId", "latitude", "longitude"],
+        where: {
+          state,
+          county,
+          locality,
+          localityType: "H",
+        },
+        raw: true,
+      });
+      if (!row || row.latitude == null || row.longitude == null) {
+        return res
+          .status(404)
+          .json({ message: "Locality coordinates not found" });
+      }
+      res.json(row);
+    } catch (error) {
+      console.error("Error fetching locality coordinates:", error);
+      res.status(500).send("Server Error");
+    }
+  },
+
   async count1(req, res) {
     const categories = [
       "Vulnerable",

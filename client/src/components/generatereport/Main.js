@@ -136,6 +136,7 @@ function Main(props) {
   const [boundary, setBoundary] = useState(null);
   const [stateBoundary, setStateBoundary] = useState(null);
   // const [districtBoundary, setDistrictBoundary] = useState(null);
+  const [localityPin, setLocalityPin] = useState(null);
   const [isStateData, setIsStateData] = useState(false);
   const [statesJsonData,setStatesJsonData] = useState({});
   const [districtJsonData,setDistrictJsonData] = useState({});
@@ -158,6 +159,7 @@ function Main(props) {
 
   const handleSelectState = (e) => {
     setBoundary(null)
+    setLocalityPin(null)
     setSelectedState(e.target.value);
     setSelectedCounty("");
 
@@ -174,6 +176,8 @@ function Main(props) {
 
   const handleSelectCounty = (e) => {
     setBoundary(null)
+    setLocalityPin(null)
+    setSelectedLocality("");
     setMediumForReport("districtR")
     const district = districtList.find(
       (item) => item.district === e.target.value
@@ -184,10 +188,39 @@ function Main(props) {
     setReportNameTouched(false);
   };
 
-  const handleLocalitySelect = (e) => {
+  const handleLocalitySelect = async (e) => {
+    const locality = e.target.value;
     setMediumForReport("localityR")
-    setSelectedLocality(e.target.value);
+    setSelectedLocality(locality);
     setReportNameTouched(false);
+    setLocalityPin(null);
+
+    if (!locality || !selectedState || !selectedCounty) {
+      return;
+    }
+
+    try {
+      const response = await api.get("users/locality_coords", {
+        params: {
+          state: selectedState,
+          county: selectedCounty,
+          locality,
+        },
+      });
+      const { latitude, longitude, localityId } = response.data || {};
+      if (latitude == null || longitude == null) {
+        return;
+      }
+      setLocalityPin({
+        lat: Number(latitude),
+        lng: Number(longitude),
+        name: locality,
+        localityId,
+      });
+    } catch (error) {
+      console.error("Error fetching locality coordinates:", error);
+      setLocalityPin(null);
+    }
   };
   const sortAlphabetically = (array, origin) => {
     try {
@@ -520,6 +553,7 @@ function Main(props) {
     setUploadedFileName(null);
     setUploadedSourceFileName(null);
         setBoundary(null);
+        setLocalityPin(null);
     // setDistrictJsonData(null);
     // setDistrictJsonData(null);
     //  setSelectedState("");
@@ -705,22 +739,26 @@ function Main(props) {
        }
         
 
-        const toJson = {
-          "type": "FeatureCollection",
-          "features": [
-            {
-              "type": districtJsonData.type,
-              "properties": districtJsonData.properties,
-              "geometry": districtJsonData.geometry,
-            }
-          ]
-        };
-        setBoundary(toJson);
+        // Keep district geometry available for reports, but do not show it on the
+        // selection map once a locality (analysis unit) is chosen.
+        if (!selectedLocality) {
+          const toJson = {
+            "type": "FeatureCollection",
+            "features": [
+              {
+                "type": districtJsonData.type,
+                "properties": districtJsonData.properties,
+                "geometry": districtJsonData.geometry,
+              }
+            ]
+          };
+          setBoundary(toJson);
+        }
       } 
     } catch (error) {
       console.error('Error processing state boundary:', error);
     }
-  }, [districtJsonData]);
+  }, [districtJsonData, selectedLocality]);
 
 
   
@@ -855,6 +893,7 @@ function Main(props) {
                   onClick={() => {
                     if (selectedState) {
                       setBoundary(null);
+                      setLocalityPin(null);
                       setSelectedState("");
                       setSelectedCounty("");
                       setSelectedLocality("");
@@ -1155,6 +1194,7 @@ function Main(props) {
           setSelectedCounty={setSelectedCounty}
           selectedLocality={selectedLocality}
           setSelectedLocality={setSelectedLocality}
+          localityPin={localityPin}
           data={Finaldata}
           setShowGeographySign={setShowGeographySign}
           dataForMap={uploadedgeojson}
@@ -1265,6 +1305,7 @@ function Main(props) {
               selectedState={selectedState}
               selectedCounty={selectedCounty}
               selectedLocality={selectedLocality}
+              localityPin={localityPin}
               newPolygon={newPolygon}
               setNewPolygon={handleSetNewPolygon}
               setGeoJson={setGeoJson}

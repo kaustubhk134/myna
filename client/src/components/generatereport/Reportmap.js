@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { MapContainer, GeoJSON, useMap } from "react-leaflet";
+import { MapContainer, GeoJSON, Marker, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import Ziptogeojson from "./Ziptogeojson";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
@@ -19,6 +19,41 @@ import Slider from '@mui/material/Slider';
 import { TbRulerMeasure } from "react-icons/tb";
 import { useDrawing } from "./contexts/Mapcontext";
 import L from 'leaflet';
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
+
+const localityMarkerIcon = L.icon({
+  iconUrl: markerIcon,
+  iconRetinaUrl: markerIcon2x,
+  shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+function LocalityPin({ pin }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (pin?.lat != null && pin?.lng != null) {
+      map.flyTo([pin.lat, pin.lng], 13);
+    }
+  }, [pin, map]);
+
+  if (!pin || pin.lat == null || pin.lng == null) {
+    return null;
+  }
+
+  return (
+    <Marker
+      position={[pin.lat, pin.lng]}
+      icon={localityMarkerIcon}
+      title={pin.name || "Locality"}
+    />
+  );
+}
 
 function Reportmap(props) {
   const { editedData, setEditedData } = props;
@@ -511,13 +546,17 @@ const handleKmlDownload = () => {
           />
         )}
 
-        {props.boundary && (
+        {props.boundary && !props.selectedLocality && (
           <Boundary
             data={props.boundary}
             setData={props.setBoundary}
             isStateData={props.isStateData}
             selectedState={props.selectedState}
           />
+        )}
+
+        {props.localityPin && props.selectedLocality && (
+          <LocalityPin pin={props.localityPin} />
         )}
       </MapContainer>
 
