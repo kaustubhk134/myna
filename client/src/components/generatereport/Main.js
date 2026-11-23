@@ -59,6 +59,7 @@ import { district, statesList } from "./staticLists/staticLists";
 import {
   createTrack,
   buildDefaultReportName,
+  normalizeUploadedGeojson,
   REPORT_NAME_MAX_LENGTH,
 } from "./helpers/helperFunctions";
 import dayjs from 'dayjs';
@@ -495,20 +496,21 @@ function Main(props) {
         reader.onload = function (buffer) {
           shp(buffer.target.result).then(function (data) {
             if (data) {
-              setUploadedgeojson(data);
+              const normalized = normalizeUploadedGeojson(data);
+              setUploadedgeojson(normalized);
+              setIsZoomRequired(true);
+              setUploadedFileName(compactFileName);
+              setUploadedSourceFileName(file?.name || null);
+              setReportNameTouched(false);
+              setMobileOpen(false);
+              const blob = new Blob([JSON.stringify(normalized)], {
+                type: "application/json",
+              });
+              setGeoJson(blob);
             } else {
               toast.error("No data in file");
               return;
             }
-            setIsZoomRequired(true);
-            setUploadedFileName(compactFileName);
-            setUploadedSourceFileName(file?.name || null);
-            setReportNameTouched(false);
-            setMobileOpen(false);
-            const blob = new Blob([JSON.stringify(data)], {
-              type: "application/json",
-            });
-            setGeoJson(blob);
           });
         };
       } else {
@@ -531,20 +533,21 @@ function Main(props) {
       const kml = new DOMParser().parseFromString(text, "text/xml");
       const geojson = togeojson.kml(kml);
       if (geojson) {
-        setUploadedgeojson(geojson);
+        const normalized = normalizeUploadedGeojson(geojson);
+        setUploadedgeojson(normalized);
+        setIsZoomRequired(true);
+        setUploadedFileName(compactFileName);
+        setUploadedSourceFileName(file?.name || null);
+        setReportNameTouched(false);
+        setMobileOpen(false);
+        const blob = new Blob([JSON.stringify(normalized)], {
+          type: "application/json",
+        });
+        setGeoJson(blob);
       } else {
         toast.error("No data in file");
         return;
       }
-      setIsZoomRequired(true);
-      setUploadedFileName(compactFileName);
-      setUploadedSourceFileName(file?.name || null);
-      setReportNameTouched(false);
-      setMobileOpen(false);
-      const blob = new Blob([JSON.stringify(geojson)], {
-        type: "application/json",
-      });
-      setGeoJson(blob);
     } else {
       toast("Please Select KML format only");
     }
@@ -588,7 +591,13 @@ function Main(props) {
       reader.onload = (e) => {
         const result = JSON.parse(e.target.result);
         if (result) {
-          setUploadedgeojson(result);
+          const normalized = normalizeUploadedGeojson(result);
+          setUploadedgeojson(normalized);
+          setGeoJson(
+            new Blob([JSON.stringify(normalized)], {
+              type: "application/json",
+            })
+          );
         } else {
           toast.error("No Data in file");
           return;

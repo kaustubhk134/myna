@@ -11,6 +11,7 @@ const path = require("path");
 const { getCipherInfo } = require("crypto");
 const { constrainedMemory } = require("process");
 const moment = require('moment');
+const { geojsonToWkt } = require("../helper/geojsonToWkt");
 
 
 function readFileAsync(filePath, encoding) {
@@ -62,16 +63,7 @@ const UserController = {
     const fileData = filePath.toString("utf-8");
     try {
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      // console.log("entered72");
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const categories = [
         "Vulnerable",
         "Critically Endangered",
@@ -165,15 +157,7 @@ const UserController = {
     const fileData = filePath.toString("utf-8");
     try {
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const categories = [
         "Vulnerable",
         "Critically Endangered",
@@ -307,16 +291,7 @@ const UserController = {
 
     try {
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
 
       const categories = [
         "Vulnerable",
@@ -596,14 +571,7 @@ const UserController = {
     const fileData = req.file.buffer.toString("utf-8");
     const geojson = JSON.parse(fileData);
   
-    const polygonCoords = geojson.features[0].geometry.coordinates[0];
-    const firstPoint = polygonCoords[0];
-    const lastPoint = polygonCoords[polygonCoords.length - 1];
-    if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-      polygonCoords.push(firstPoint); // Close the loop
-    }
-  
-    const polygonText = `POLYGON((${polygonCoords.map(p => p.join(" ")).join(", ")}))`;
+    const polygonText = geojsonToWkt(geojson);
   
     const start = req.query.start || '01-01-1900';
     const end = req.query.end || '31-05-2024';
@@ -697,15 +665,7 @@ const UserController = {
       const fileData = filePath.toString("utf-8");
       // Parse the GeoJSON data
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [
@@ -978,15 +938,7 @@ const UserController = {
       const fileData = filePath.toString("utf-8");
       // Parse the GeoJSON data
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const iucnOrder = {
         "Critically Endangered": 0,
         Endangered: 1,
@@ -1251,15 +1203,7 @@ const UserController = {
       const filePath = req.file.buffer;
       const fileData = filePath.toString("utf-8");
       const data = JSON.parse(fileData);
-      const polygonCoords = data.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); 
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(data);
 
       const allowedRegions = [
         "Himalayas",
@@ -1538,15 +1482,7 @@ const UserController = {
       // Read the contents of the file
       const fileData = filePath.toString("utf-8");
       const data = JSON.parse(fileData);
-      const polygonCoords = data.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(data);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [
@@ -1740,15 +1676,7 @@ const UserController = {
       // Read the contents of the file
       const fileData = filePath.toString("utf-8");
       const data = JSON.parse(fileData);
-      const polygonCoords = data.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(data);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [
@@ -2051,15 +1979,7 @@ const UserController = {
     // Parse the GeoJSON data
     try {
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [
@@ -2149,15 +2069,7 @@ const UserController = {
       const fileData = filePath.toString("utf-8");
       // Parse the GeoJSON data
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [
@@ -2232,15 +2144,7 @@ const UserController = {
       const fileData = filePath.toString("utf-8");
       // Parse the GeoJSON data
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [
@@ -2307,15 +2211,7 @@ const UserController = {
       const filePath = req.file.buffer;
       const fileData = filePath.toString("utf-8");
       const data = JSON.parse(fileData);
-      const polygonCoords = data.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0]) {
-        polygonCoords.push(firstPoint);
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(data);
       const start = req.query.start || false;
       const end = req.query.end || false;
 
@@ -2435,15 +2331,7 @@ const UserController = {
       const fileData = filePath.toString("utf-8");
       // Parse the GeoJSON data
       const geojson = JSON.parse(fileData);
-      const polygonCoords = geojson.features[0].geometry.coordinates[0];
-      const firstPoint = polygonCoords[0];
-      const lastPoint = polygonCoords[polygonCoords.length - 1];
-      if (firstPoint[0] !== lastPoint[0] || firstPoint[1] !== lastPoint[1]) {
-        polygonCoords.push(firstPoint); // Add the first point to close the loop
-      }
-      const polygonText = `POLYGON((${polygonCoords
-        .map((point) => point.join(" "))
-        .join(", ")}))`;
+      const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
       const arr1 = [

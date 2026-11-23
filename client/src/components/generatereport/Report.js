@@ -270,6 +270,8 @@ function Report(props) {
   const type = geometry?.type;
 
   let convertedData = [];
+  // Disjoint uploaded MultiPolygon parts — one Google Polygon path each
+  let uploadedMultiPolygonPaths = null;
 
   if (type === "Polygon") {
     // Polygons have an extra level of nesting: [[ [lng, lat], [lng, lat] ]]
@@ -278,11 +280,15 @@ function Report(props) {
     // LineStrings are: [ [lng, lat], [lng, lat] ]
     convertedData = geometry.coordinates?.map(([lng, lat]) => ({ lat, lng })) || [];
   } else if (type === "MultiPolygon") {
-    // MultiPolygons are: [[ [[lng, lat]] ]]
-    convertedData = geometry.coordinates[0][0]?.map(([lng, lat]) => ({ lat, lng })) || [];
+    uploadedMultiPolygonPaths = (geometry.coordinates || [])
+      .map((polygon) => polygon?.[0]?.map(([lng, lat]) => ({ lat, lng })))
+      .filter((path) => path?.length);
+    // Keep a flat path for center/fallback calculations
+    convertedData = uploadedMultiPolygonPaths.flat();
   }
   if (editedData) {
     convertedData = null;
+    uploadedMultiPolygonPaths = null;
   }
 
 
@@ -1178,7 +1184,7 @@ function Report(props) {
 
 
                     {/* 2. RENDER THE MAIN SHAPE (Line or Polygon) — hide district boundary for locality reports */}
-                    {((showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData) && (
+                    {((showDistrictBoundary && boundaryData) || (!uploadedMultiPolygonPaths && convertedData) || editedData || formattedData) && (
                       isLine ? (
                         <Polyline
                           path={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
@@ -1199,6 +1205,19 @@ function Report(props) {
                       )
                     )}
 
+                    {uploadedMultiPolygonPaths?.length > 0 &&
+                      uploadedMultiPolygonPaths.map((polygonPath, index) => (
+                        <Polygon
+                          key={`uploaded-multi-polygon-${index}`}
+                          paths={polygonPath}
+                          strokeColor="#0000FF"
+                          strokeOpacity={1.0}
+                          strokeWeight={1.5}
+                          fillOpacity={0}
+                          zIndex={150}
+                        />
+                      ))}
+
                     {(newBufferdata) && (
 
                       <Polygon
@@ -1212,19 +1231,6 @@ function Report(props) {
                         zIndex={151}
                       />
                     )}
-
-                    {/* 3. MULTIPOLYGON SUPPORT (If applicable) */}
-                    {/* {formattedData && formattedData.length > 0 && formattedData.map((polygonPath, index) => (
-                      <Polygon
-                        key={`multi-polygon-${index}-original`}
-                        paths={polygonPath}
-                        strokeColor="#0000FF"
-                        strokeOpacity={1.0}
-                        strokeWeight={2.5}
-                        fillOpacity={0}
-                        zIndex={2}
-                      />
-                    ))} */}
 
                     {/* 4. MARKERS AND INFOWINDOWS */}
                     {(capturedMarkers?.length > 0 ? capturedMarkers : getHotspotAreas).map((marker) => (
@@ -1310,11 +1316,11 @@ function Report(props) {
                     onMapReady={onMapReady}
                     isPolygon={editedData ? true : false}
                     stateName={stateName}
-                    paths={(showDistrictBoundary && boundaryData) || editedData || convertedData || newBufferdata || formattedData}
+                    paths={(showDistrictBoundary && boundaryData) || editedData || uploadedMultiPolygonPaths?.[0] || convertedData || newBufferdata || formattedData}
                     setPolygonsCount={setPolygonsCount}
                     bufferData={props.bufferData}
                     orgPolyCoords={props.orgPolyCoords}
-                    mapBoundary={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
+                    mapBoundary={(showDistrictBoundary && boundaryData) || uploadedMultiPolygonPaths?.[0] || convertedData || editedData || formattedData}
                     newPolygon={props.newPolygon}
                     bufferArea={props.bufferArea}
                   />

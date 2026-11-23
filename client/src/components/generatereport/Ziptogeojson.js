@@ -32,12 +32,22 @@ let currentData = props.data;
       const geoType = geometry.type;
 
       let arrayOfCords;
+      let totalAreaKm2 = 0;
       if (geoType === 'Polygon') {
         // For Polygon, use coordinates[0]
         arrayOfCords = geometry.coordinates[0];
+        const geolibCords = arrayOfCords.map(c => ({ latitude: c[1], longitude: c[0] }));
+        totalAreaKm2 = getAreaOfPolygon(geolibCords) / 1000000;
       } else if (geoType === 'MultiPolygon') {
-        // For MultiPolygon, use coordinates[0][0]
-        arrayOfCords = geometry.coordinates[0][0];
+        // Include every polygon part for area + fit bounds across the full region
+        arrayOfCords = [];
+        (geometry.coordinates || []).forEach((polygon) => {
+          const ring = polygon?.[0];
+          if (!ring?.length) return;
+          arrayOfCords.push(...ring);
+          const geolibCords = ring.map(c => ({ latitude: c[1], longitude: c[0] }));
+          totalAreaKm2 += getAreaOfPolygon(geolibCords) / 1000000;
+        });
       } else if (geoType === 'LineString') {
         // === ADDED: Handle LineString coordinates ===
         arrayOfCords = geometry.coordinates;
@@ -58,10 +68,11 @@ let currentData = props.data;
       const centroid = calculateCentroid(arrayOfCords);
       const zoom = calculateZoom(arrayOfCords);
       
-      // Transform GeoJSON [lng, lat] to geolib {latitude: lat, longitude: lng} for area calculation
-      // LineString area will correctly be 0.
-      const geolibCords = arrayOfCords.map(c => ({ latitude: c[1], longitude: c[0] }));
-      const area = getAreaOfPolygon(geolibCords) / 1000000;
+      const area = totalAreaKm2 || (
+        arrayOfCords?.length
+          ? getAreaOfPolygon(arrayOfCords.map(c => ({ latitude: c[1], longitude: c[0] }))) / 1000000
+          : 0
+      );
       
       console.log(">>>> Area:", area);
 

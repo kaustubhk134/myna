@@ -12,6 +12,65 @@ export const getFileBaseName = (fileName) => {
   return fileName.slice(0, lastDot);
 };
 
+const pushPolygonCoordinates = (geometry, polygons) => {
+  if (!geometry) return;
+  if (geometry.type === "Polygon" && Array.isArray(geometry.coordinates)) {
+    polygons.push(geometry.coordinates);
+  } else if (geometry.type === "MultiPolygon") {
+    (geometry.coordinates || []).forEach((coords) => polygons.push(coords));
+  } else if (geometry.type === "GeometryCollection") {
+    (geometry.geometries || []).forEach((child) =>
+      pushPolygonCoordinates(child, polygons)
+    );
+  }
+};
+
+const collectFeatures = (input) => {
+  if (!input) return [];
+  if (input.type === "FeatureCollection") return input.features || [];
+  if (input.type === "Feature") return [input];
+  if (input.type && input.coordinates) {
+    return [{ type: "Feature", properties: {}, geometry: input }];
+  }
+  // shpjs can return { layerName: FeatureCollection }
+  if (typeof input === "object" && !Array.isArray(input)) {
+    return Object.values(input).flatMap((value) => collectFeatures(value));
+  }
+  return [];
+};
+
+/**
+ * Merge all Polygon / MultiPolygon parts from an upload into one FeatureCollection
+ * with a single Polygon or MultiPolygon feature so analysis + map use the full region.
+ */
+export const normalizeUploadedGeojson = (input) => {
+  const features = collectFeatures(input);
+  const polygons = [];
+  features.forEach((feature) =>
+    pushPolygonCoordinates(feature?.geometry, polygons)
+  );
+
+  if (!polygons.length) {
+    return input;
+  }
+
+  const geometry =
+    polygons.length === 1
+      ? { type: "Polygon", coordinates: polygons[0] }
+      : { type: "MultiPolygon", coordinates: polygons };
+
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: features[0]?.properties || {},
+        geometry,
+      },
+    ],
+  };
+};
+
 const formatDateRangeSuffix = (startDate, endDate) => {
   if (!startDate || !endDate) return "";
   const start = dayjs(startDate).format("YYYYMMDD");
