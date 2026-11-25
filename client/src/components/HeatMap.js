@@ -12,11 +12,12 @@ const HeatMap = (data) => {
   const [polyCount, setPolyCount] = useState(null);
   const [newBufferdata, setNewBufferdata] = useState(null);
 
-  // Consistency constant for the grid resolution
+  // Consistency constant for the grid resolution (~5 km)
   const STEP_SIZE = 0.045;
 
-  const calculateRoundedValue = (value) => {
-    const result = Math.round(value / STEP_SIZE) * STEP_SIZE;
+  // Snap to cell SW corner so data keys align with drawn squares
+  const snapToGrid = (value) => {
+    const result = Math.floor(value / STEP_SIZE + 1e-9) * STEP_SIZE;
     return parseFloat(result.toFixed(3));
   };
 
@@ -26,13 +27,15 @@ const HeatMap = (data) => {
     if (!completeListOfSpeciesGi) return;
 
     completeListOfSpeciesGi.forEach(entry => {
-      if (typeof entry.latitude === 'number' && typeof entry.longitude === 'number') {
-        const lat = calculateRoundedValue(entry.latitude);
-        const long = calculateRoundedValue(entry.longitude);
-        const latLongKey = `${lat}X${long}`;
-        if (!locationMap[latLongKey]) { locationMap[latLongKey] = new Set(); }
-        locationMap[latLongKey].add(entry.groupIdentifier);
-      }
+      const latNum = Number(entry.latitude);
+      const lngNum = Number(entry.longitude);
+      if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return;
+
+      const lat = snapToGrid(latNum);
+      const long = snapToGrid(lngNum);
+      const latLongKey = `${lat}X${long}`;
+      if (!locationMap[latLongKey]) { locationMap[latLongKey] = new Set(); }
+      locationMap[latLongKey].add(entry.groupIdentifier);
     });
 
     const result = {};
@@ -88,25 +91,15 @@ const HeatMap = (data) => {
     }
   }, [data.paths, newBufferdata]);
 
+  // Bands match Report.js legend; opacity scales with effort so 0% stays blank
   const getColorAndOpacity = (hotspot) => {
-    let color, fillOpacity;
-    if (hotspot >= 70) {
-      color = '#562377'; // Deep Purple-Blue
-      fillOpacity = 0.9;
-    } else if (hotspot >= 30) {
-      color = '#3949ab'; // Medium Blue
-      fillOpacity = 0.9;
-    } else if (hotspot >= 10) {
-      color = '#5c6bc0'; // Soft Blue 
-      fillOpacity = 0.9;
-    } else if (hotspot >= 1) {
-      color = '#7986cb'; // Light Blue
-      fillOpacity = 0.9;
-    } else {
-      color = 'transparent'; 
-      fillOpacity = 0;
-    }
-    return { color, fillOpacity };
+    if (hotspot >= 70) return { color: '#562377', fillOpacity: 0.9 };
+    if (hotspot >= 30) return { color: '#3949ab', fillOpacity: 0.75 };
+    if (hotspot >= 10) return { color: '#5c6bc0', fillOpacity: 0.6 };
+    if (hotspot >= 3) return { color: '#7986cb', fillOpacity: 0.45 };
+    if (hotspot >= 1) return { color: '#c5cae9', fillOpacity: 0.3 };
+    // 0% — transparent fill, grid stroke still drawn so empty cells are visible
+    return { color: '#FFFFFF', fillOpacity: 0 };
   };
 
   // 5. CLIPPING HELPERS
@@ -160,21 +153,23 @@ const HeatMap = (data) => {
 
     const boundary = (newBufferdata && newBufferdata.length > 0) ? newBufferdata : data.paths;
     
-    // Ensure loop starts exactly on rounded steps
-    const startLat = calculateRoundedValue(latMin) - STEP_SIZE;
-    const startLng = calculateRoundedValue(lngMin) - STEP_SIZE;
+    // Start at the SW corner of the cell that contains the boundary min
+    const startLat = snapToGrid(latMin);
+    const startLng = snapToGrid(lngMin);
 
     let count = 0;
     for (let lat = startLat; lat <= latMax + STEP_SIZE; lat += STEP_SIZE) {
       for (let lng = startLng; lng <= lngMax + STEP_SIZE; lng += STEP_SIZE) {
-        const rLat = calculateRoundedValue(lat);
-        const rLng = calculateRoundedValue(lng);
+        const rLat = snapToGrid(lat);
+        const rLng = snapToGrid(lng);
+        const nextLat = parseFloat((rLat + STEP_SIZE).toFixed(3));
+        const nextLng = parseFloat((rLng + STEP_SIZE).toFixed(3));
         
         const square = [
           { lat: rLat, lng: rLng }, 
-          { lat: calculateRoundedValue(rLat + STEP_SIZE), lng: rLng },
-          { lat: calculateRoundedValue(rLat + STEP_SIZE), lng: calculateRoundedValue(rLng + STEP_SIZE) }, 
-          { lat: rLat, lng: calculateRoundedValue(rLng + STEP_SIZE) },
+          { lat: nextLat, lng: rLng },
+          { lat: nextLat, lng: nextLng }, 
+          { lat: rLat, lng: nextLng },
           { lat: rLat, lng: rLng }
         ];
 
@@ -186,7 +181,7 @@ const HeatMap = (data) => {
 
         const latLngKey = `${rLat}X${rLng}`;
         const hotspot = uniqueIdentifiersCount[latLngKey] || 0;
-        const normalized = Math.ceil((hotspot * 100) / maxValue);
+        const normalized = hotspot > 0 ? Math.ceil((hotspot * 100) / maxValue) : 0;
         const { color, fillOpacity } = getColorAndOpacity(normalized);
 
         polygons.push(
@@ -194,7 +189,7 @@ const HeatMap = (data) => {
             key={`cell-${rLat}-${rLng}-${count}`}
             paths={finalPaths}
             strokeColor="#000000"
-            strokeWeight={0.2}
+            strokeWeight={0.35}
             fillColor={color}
             fillOpacity={fillOpacity}
             onMouseover={() => setHoveredCoords({ 
