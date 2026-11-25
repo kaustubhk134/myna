@@ -35,6 +35,8 @@ import { calculateCentroid, calculateZoom, createTrackMiddlewareForPdfGenerate }
 import CustomHeatMap from '../HeatMap';
 import Chart from "./BarChart";
 import * as turf from '@turf/turf';
+import BaseLayerToggle from "./BaseLayerToggle";
+
 
 // import { position } from "html2canvas/dist/types/css/property-descriptors/position";
 function Report(props) {
@@ -111,6 +113,9 @@ function Report(props) {
   const [mapZoomOut, setMapZoomOut] = useState(false);
   const [highestNumber, sethighestNumber] = useState(null);
   const [newBufferdata, setNewBufferdata] = useState(null);
+  const [mapBaseLayer, setMapBaseLayer] = useState("roadmap"); // roadmap | hybrid
+  const reportMapInstanceRef = useRef(null);
+
   useEffect(() => {
     if (Object.keys(allYearsCount).length > 0) {
       setIsBarChartloaded(true);
@@ -388,6 +393,28 @@ function Report(props) {
       map.fitBounds(bounds);
     }
   };
+
+  const onReportMapReady = (mapProps, map) => {
+    reportMapInstanceRef.current = map;
+    if (props.google?.maps?.MapTypeId) {
+      map.setMapTypeId(
+        mapBaseLayer === "hybrid"
+          ? props.google.maps.MapTypeId.HYBRID
+          : props.google.maps.MapTypeId.ROADMAP
+      );
+    }
+    if (!mapZoomOut) onMapReady(mapProps, map);
+  };
+
+  useEffect(() => {
+    const map = reportMapInstanceRef.current;
+    if (!map || !props.google?.maps?.MapTypeId) return;
+    map.setMapTypeId(
+      mapBaseLayer === "hybrid"
+        ? props.google.maps.MapTypeId.HYBRID
+        : props.google.maps.MapTypeId.ROADMAP
+    );
+  }, [mapBaseLayer, props.google]);
 
 
 
@@ -1144,7 +1171,12 @@ function Report(props) {
 
             <div className="mb-16 py-4 sm:px-0 lg:px-10 md:px-0" style={{ height: "70vh" }}>
               <div className="p-2 grid grid-cols-1 md:grid-cols-3  mx-0 md:mx-20 lg:mx-20 mb-16" style={{ height: "70vh" }}>
-                <div className="grid col-span-2" ref={otherScreen} >
+                <div className="grid col-span-2 relative" ref={otherScreen} >
+                  <BaseLayerToggle
+                    value={mapBaseLayer}
+                    onChange={setMapBaseLayer}
+                    style={{ position: "absolute", top: 8, right: 8, zIndex: 1100 }}
+                  />
 
                   <Map
                     ref={mapRef}
@@ -1153,6 +1185,7 @@ function Report(props) {
                       width: window.innerWidth < 768 ? "90vw" : "58vw"
                     }}
                     google={props.google}
+                    mapType={mapBaseLayer}
                     mapTypeControl={false}
                     scaleControl={true}
                     scaleControlOptions={{
@@ -1162,7 +1195,7 @@ function Report(props) {
                     panControl={false}
                     rotateControl={false}
                     zoom={selectedLocality ? 12 : 7}
-                    onReady={!mapZoomOut && onMapReady}
+                    onReady={onReportMapReady}
                     initialCenter={
                       (localityPin && {
                         lat: localityPin.lat,

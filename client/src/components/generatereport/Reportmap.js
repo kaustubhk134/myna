@@ -13,7 +13,9 @@ import ReactLeafletGoogleLayer from "react-leaflet-google-layer";
 import { formattedDate } from "./helpers/generateReportTableData";
 import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css";
 import MyControls from "./MyControls";
-import Boundary from "./Boundary"; 
+import Boundary from "./Boundary";
+import BaseLayerToggle from "./BaseLayerToggle";
+ 
 import * as turf from '@turf/turf';
 import Slider from '@mui/material/Slider';
 import { TbRulerMeasure } from "react-icons/tb";
@@ -63,6 +65,8 @@ function Reportmap(props) {
   const { startPolygonDrawing, setStartPolygonDrawing } = useDrawing();
   const [polyEnd, setPolyEnd] = useState(false);
   const [geometryType, setGeometryType] = useState(null);
+  const [mapBaseLayer, setMapBaseLayer] = useState("roadmap"); // roadmap | hybrid
+
 
   // Track the last processed source to avoid infinite loops or missing updates
   const lastSourceRef = useRef(null);
@@ -492,9 +496,20 @@ const handleKmlDownload = () => {
         </div>
       )}
 
+      <BaseLayerToggle
+        value={mapBaseLayer}
+        onChange={setMapBaseLayer}
+        className="absolute top-[12px] right-[12px] z-[1100]"
+      />
+
       <MapContainer className="h-[95vh] md:h-[100vh] w-[100%]" center={[25.21, 79.32]} zoom={4}>
         <PolygonDrawer startPolygonDrawing={startPolygonDrawing} setStartPolygonDrawing={setStartPolygonDrawing} setPolyEnd={setPolyEnd} />
-        <ReactLeafletGoogleLayer googleMapsLoaderConf={{ region: "IN" }} apiKey={process.env.REACT_APP_API_KEY} />
+        <ReactLeafletGoogleLayer
+          key={mapBaseLayer}
+          type={mapBaseLayer}
+          googleMapsLoaderConf={{ region: "IN" }}
+          apiKey={process.env.REACT_APP_API_KEY}
+        />
 
         {props.bufferData && (
           // <GeoJSON 

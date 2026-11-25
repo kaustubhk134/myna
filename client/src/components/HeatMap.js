@@ -1,7 +1,8 @@
 /* global google */
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Map, Polygon, GoogleApiWrapper, InfoWindow, Polyline} from 'google-maps-react';
 import { useSelector } from 'react-redux';
+import BaseLayerToggle from './generatereport/BaseLayerToggle';
 
 const HeatMap = (data) => {
   const [gridBounds, setGridBounds] = useState({ latMin: 0, latMax: 0, lngMin: 0, lngMax: 0 });
@@ -11,6 +12,9 @@ const HeatMap = (data) => {
   const [uniqueIdentifiersCount, setUniqueIdentifiersCount] = useState({});
   const [polyCount, setPolyCount] = useState(null);
   const [newBufferdata, setNewBufferdata] = useState(null);
+  const [mapBaseLayer, setMapBaseLayer] = useState('roadmap'); // roadmap | hybrid
+  const heatMapInstanceRef = useRef(null);
+
 
   // Consistency constant for the grid resolution (~5 km)
   const STEP_SIZE = 0.045;
@@ -208,13 +212,37 @@ const HeatMap = (data) => {
     return polygons;
   }, [gridBounds, maxValue, uniqueIdentifiersCount, newBufferdata, data.paths]);
 
+  useEffect(() => {
+    const map = heatMapInstanceRef.current;
+    if (!map || !data.google?.maps?.MapTypeId) return;
+    map.setMapTypeId(
+      mapBaseLayer === 'hybrid'
+        ? data.google.maps.MapTypeId.HYBRID
+        : data.google.maps.MapTypeId.ROADMAP
+    );
+  }, [mapBaseLayer, data.google]);
+
   return (
-    <div className="map-container flex justify-between items-start h-[70vh] w-[91vw] md:w-[70vw]">
+    <div className="map-container relative flex justify-between items-start h-[70vh] w-[91vw] md:w-[70vw]">
+      <BaseLayerToggle
+        value={mapBaseLayer}
+        onChange={setMapBaseLayer}
+        style={{ position: 'absolute', top: 8, right: 8, zIndex: 1100 }}
+      />
       {gridBounds.latMin !== 0 && (
         <Map
           google={data.google}
+          mapType={mapBaseLayer}
           initialCenter={{ lat: (gridBounds.latMin + gridBounds.latMax) / 2, lng: (gridBounds.lngMin + gridBounds.lngMax) / 2 }}
           onReady={(mapProps, map) => {
+            heatMapInstanceRef.current = map;
+            if (data.google?.maps?.MapTypeId) {
+              map.setMapTypeId(
+                mapBaseLayer === 'hybrid'
+                  ? data.google.maps.MapTypeId.HYBRID
+                  : data.google.maps.MapTypeId.ROADMAP
+              );
+            }
             if (data.onMapReady && !data.mapZoomOut) data.onMapReady(mapProps, map);
           }}
           zoom={7}
