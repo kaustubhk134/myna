@@ -10,7 +10,7 @@ import dayjs from 'dayjs';
 
 // Constraints
 const MIN_LIMIT = dayjs('1900-01-01');
-const MAX_LIMIT = dayjs('2026-03-31');
+const MAX_LIMIT = dayjs(process.env.REACT_APP_END_DATE || '2026-03-31');
 
 function DatePickerClear(props) {
   const { onClear, cleared, showdate, value, onChange, errorText, ...other } = props;
@@ -73,7 +73,7 @@ export default function Datepicker({ value, setValue, value2, setValue2, showdat
       case 'minDate':
         return 'Date cannot be before 01/01/1900';
       case 'maxDate':
-        return 'Date cannot exceed 31/03/2026';
+        return `Date cannot exceed ${MAX_LIMIT.format('DD/MM/YYYY')}`;
       case 'invalidDate':
         return 'Please enter a valid date';
       default:

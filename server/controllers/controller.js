@@ -884,7 +884,7 @@ async count3(req, res) {
 async graph(req, res) {
   const { state, county, locality } = req.query;
   const defaultStart = req.query.start || '01-01-1900';  
-  const defaultEnd = req.query.end || '31-05-2024'; 
+  const defaultEnd = req.query.end || process.env.END_DATE || '31-03-2026'; 
 
   // Accept and normalize both MM-DD-YYYY and DD-MM-YYYY formats
   const parseDate = (dateStr) => {

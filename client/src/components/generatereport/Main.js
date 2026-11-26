@@ -131,7 +131,7 @@ function Main(props) {
   const [localitiesList, setLocalitiesList] = useState([]);
   const [editedData, setEditedData] = useState(null);
   const [value, setValue] = useState("1900-01-01");
-  const [value2, setValue2] = useState(dayjs('2026-03-31'));
+  const [value2, setValue2] = useState(dayjs(process.env.REACT_APP_END_DATE || '2026-03-31'));
   const [showdate, setShowdate] = useState(true);
   const [area, setArea] = useState(null)
   const [boundary, setBoundary] = useState(null);

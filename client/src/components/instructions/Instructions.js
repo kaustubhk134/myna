@@ -13,6 +13,7 @@ import mynaDraw from "../../assets/images/mynaMapDrawOptions.png";
 import mynaPolygonDraw from "../../assets/images/mynaMapPolygonOption.png";
 import polygonDraw from "../../assets/images/drawUsingPolygon.png";
 import { Link } from "react-router-dom";
+import dayjs from "dayjs";
 
 const monthNames = [
   "Jan",
@@ -183,7 +184,7 @@ function Instructions() {
                   This data is based entirely on eBird data that was downloaded
                   from{" "}
                   <a href="https://www.ebird.org/india" target="_blank">www.ebird.org/india</a>,
-                  and includes public observations up till 31 March 2026. Data on
+                  and includes public observations up till {dayjs(process.env.REACT_APP_END_DATE || "2026-03-31").format("D MMMM YYYY")}. Data on
                   sensitive species (
                   <a href="https://ebird.org/india/news/ebird-sensitive-species" target="_blank">
                     https://ebird.org/india/news/ebird-sensitive-species
