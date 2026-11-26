@@ -3,6 +3,7 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Map, Polygon, GoogleApiWrapper, InfoWindow, Polyline} from 'google-maps-react';
 import { useSelector } from 'react-redux';
 import BaseLayerToggle from './generatereport/BaseLayerToggle';
+import MapScaleBar from './generatereport/MapScaleBar';
 
 const HeatMap = (data) => {
   const [gridBounds, setGridBounds] = useState({ latMin: 0, latMax: 0, lngMin: 0, lngMax: 0 });
@@ -14,6 +15,7 @@ const HeatMap = (data) => {
   const [newBufferdata, setNewBufferdata] = useState(null);
   const [mapBaseLayer, setMapBaseLayer] = useState('roadmap'); // roadmap | hybrid
   const heatMapInstanceRef = useRef(null);
+  const [heatMapInstance, setHeatMapInstance] = useState(null);
 
 
   // Consistency constant for the grid resolution (~5 km)
@@ -229,6 +231,7 @@ const HeatMap = (data) => {
         onChange={setMapBaseLayer}
         style={{ position: 'absolute', top: 8, right: 8, zIndex: 1100 }}
       />
+      <MapScaleBar map={heatMapInstance} />
       {gridBounds.latMin !== 0 && (
         <Map
           google={data.google}
@@ -236,6 +239,7 @@ const HeatMap = (data) => {
           initialCenter={{ lat: (gridBounds.latMin + gridBounds.latMax) / 2, lng: (gridBounds.lngMin + gridBounds.lngMax) / 2 }}
           onReady={(mapProps, map) => {
             heatMapInstanceRef.current = map;
+            setHeatMapInstance(map);
             if (data.google?.maps?.MapTypeId) {
               map.setMapTypeId(
                 mapBaseLayer === 'hybrid'

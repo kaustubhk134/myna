@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { MapContainer, GeoJSON, Marker, useMap } from "react-leaflet";
+import { MapContainer, GeoJSON, Marker, ScaleControl, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import Ziptogeojson from "./Ziptogeojson";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
@@ -503,6 +503,7 @@ const handleKmlDownload = () => {
       />
 
       <MapContainer className="h-[95vh] md:h-[100vh] w-[100%]" center={[25.21, 79.32]} zoom={4}>
+        <ScaleControl position="bottomleft" metric={true} imperial={false} />
         <PolygonDrawer startPolygonDrawing={startPolygonDrawing} setStartPolygonDrawing={setStartPolygonDrawing} setPolyEnd={setPolyEnd} />
         <ReactLeafletGoogleLayer
           key={mapBaseLayer}
@@ -535,7 +536,11 @@ const handleKmlDownload = () => {
         <style jsx>{`
         .leaflet-control-attribution {
           display: none;
-        }                                                                                                                                                                                                                                                       
+        }
+        .leaflet-bottom.leaflet-left .leaflet-control-scale {
+          margin-bottom: 30px;
+          margin-left: 10px;
+        }
       `}</style>
 
         {!props.selectedState && (

@@ -36,6 +36,7 @@ import CustomHeatMap from '../HeatMap';
 import Chart from "./BarChart";
 import * as turf from '@turf/turf';
 import BaseLayerToggle from "./BaseLayerToggle";
+import MapScaleBar from "./MapScaleBar";
 
 
 // import { position } from "html2canvas/dist/types/css/property-descriptors/position";
@@ -115,6 +116,7 @@ function Report(props) {
   const [newBufferdata, setNewBufferdata] = useState(null);
   const [mapBaseLayer, setMapBaseLayer] = useState("roadmap"); // roadmap | hybrid
   const reportMapInstanceRef = useRef(null);
+  const [reportMapInstance, setReportMapInstance] = useState(null);
 
   useEffect(() => {
     if (Object.keys(allYearsCount).length > 0) {
@@ -396,6 +398,7 @@ function Report(props) {
 
   const onReportMapReady = (mapProps, map) => {
     reportMapInstanceRef.current = map;
+    setReportMapInstance(map);
     if (props.google?.maps?.MapTypeId) {
       map.setMapTypeId(
         mapBaseLayer === "hybrid"
@@ -1176,6 +1179,14 @@ function Report(props) {
                     value={mapBaseLayer}
                     onChange={setMapBaseLayer}
                     style={{ position: "absolute", top: 8, right: 8, zIndex: 1100 }}
+                  />
+                  <MapScaleBar
+                    map={reportMapInstance}
+                    style={{
+                      top: changeLayoutForReport ? "calc(70vh - 74px)" : "calc(58vh - 74px)",
+                      bottom: "auto",
+                      left: 12,
+                    }}
                   />
 
                   <Map
