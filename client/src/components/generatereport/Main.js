@@ -589,24 +589,36 @@ function Main(props) {
     if (file?.name.slice(-4) === "json") {
       reader.readAsText(e.target.files[0], "UTF-8");
       reader.onload = (e) => {
-        const result = JSON.parse(e.target.result);
-        if (result) {
-          const normalized = normalizeUploadedGeojson(result);
-          setUploadedgeojson(normalized);
-          setGeoJson(
-            new Blob([JSON.stringify(normalized)], {
-              type: "application/json",
-            })
-          );
-        } else {
-          toast.error("No Data in file");
-          return;
+        try {
+          const result = JSON.parse(e.target.result);
+          if (result) {
+            const normalized = normalizeUploadedGeojson(result);
+            setUploadedgeojson(normalized);
+            setGeoJson(
+              new Blob([JSON.stringify(normalized)], {
+                type: "application/json",
+              })
+            );
+          } else {
+            toast.error("No Data in file");
+            return;
+          }
+          setIsZoomRequired(true);
+          setUploadedFileName(compactFileName);
+          setUploadedSourceFileName(file?.name || null);
+          setReportNameTouched(false);
+          setMobileOpen(false);
+        } catch (err) {
+          console.error("Error parsing GeoJSON file:", err);
+          setUploadedgeojson(null);
+          setGeoJson(null);
+          setUploadedFileName(null);
+          setUploadedSourceFileName(null);
+          if (hiddenGeojsonInput.current) {
+            hiddenGeojsonInput.current.value = "";
+          }
+          toast.error(err?.message || "Invalid or unsupported GeoJSON file.");
         }
-        setIsZoomRequired(true);
-        setUploadedFileName(compactFileName);
-        setUploadedSourceFileName(file?.name || null);
-        setReportNameTouched(false);
-        setMobileOpen(false);
       };
     } else {
       toast("Please Select Geojson file only");
