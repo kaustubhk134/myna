@@ -839,7 +839,19 @@ function Report(props) {
       latLngBounds: indiaBounds, // Set boundary restrictions to India
       strictBounds: true,
     },
-  }
+    fullscreenControl: false,
+    clickableIcons: false,
+    // Keep satellite/hybrid clearer for report + PDF captures
+    styles: [
+      { featureType: "poi", stylers: [{ visibility: "off" }] },
+      { featureType: "transit", stylers: [{ visibility: "off" }] },
+      {
+        featureType: "road",
+        elementType: "labels.icon",
+        stylers: [{ visibility: "off" }],
+      },
+    ],
+  };
 
 
 
@@ -1297,39 +1309,68 @@ function Report(props) {
 
             <div className="mb-16 py-4 sm:px-0 lg:px-10 md:px-0" style={{ height: "70vh" }}>
               <div className="p-2 grid grid-cols-1 md:grid-cols-3  mx-0 md:mx-20 lg:mx-20 mb-16" style={{ height: "70vh" }}>
-                <div className="grid col-span-2 relative" ref={otherScreen} >
+                <div
+                  className="col-span-2 relative overflow-hidden"
+                  ref={otherScreen}
+                  style={{
+                    height: changeLayoutForReport ? "72vh" : "58vh",
+                    width: window.innerWidth < 768 ? "90vw" : "58vw",
+                    background: "#000",
+                  }}
+                >
                   {!changeLayoutForReport && (
                     <BaseLayerToggle
                       value={mapBaseLayer}
                       onChange={setMapBaseLayer}
-                      style={{ position: "absolute", top: 8, right: 8, zIndex: 1100 }}
+                      style={{ position: "absolute", top: 8, left: 8, zIndex: 1100 }}
                     />
+                  )}
+                  {area != null && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 8,
+                        right: 8,
+                        zIndex: 1100,
+                        background: "rgba(255, 255, 255, 0.95)",
+                        color: "#111827",
+                        padding: "4px 8px",
+                        borderRadius: 2,
+                        boxShadow: "0 1px 3px rgba(0,0,0,0.28)",
+                        fontSize: changeLayoutForReport ? 12 : 11,
+                        lineHeight: 1,
+                        letterSpacing: 0,
+                        fontFamily: "Arial, Helvetica, sans-serif",
+                        fontWeight: 700,
+                        pointerEvents: "none",
+                        maxWidth: "72%",
+                        textAlign: "right",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Area: {parseFloat(roundToTwoDecimals(area))} km²
+                      {props.bufferArea > 0 ? `  ·  Buffer: ${props.bufferArea} km` : ""}
+                    </div>
                   )}
                   <MapScaleBar
                     map={reportMapInstance}
-                    style={{
-                      top: changeLayoutForReport ? "calc(70vh - 74px)" : "calc(58vh - 74px)",
-                      bottom: "auto",
-                      left: 12,
-                    }}
+                    style={{ bottom: 8, left: 8, top: "auto" }}
                   />
 
                   <Map
                     ref={mapRef}
                     style={{
-                      height: changeLayoutForReport ? "70vh" : "58vh",
-                      width: window.innerWidth < 768 ? "90vw" : "58vw"
+                      height: "100%",
+                      width: "100%",
                     }}
                     google={props.google}
                     mapType={mapBaseLayer}
                     mapTypeControl={false}
-                    scaleControl={true}
-                    scaleControlOptions={{
-                      position: props.google.maps.ControlPosition.BOTTOM_LEFT
-                    }}
+                    scaleControl={false}
                     streetViewControl={false}
                     panControl={false}
                     rotateControl={false}
+                    fullscreenControl={false}
                     zoom={selectedLocality ? 12 : 7}
                     onReady={onReportMapReady}
                     initialCenter={
@@ -1357,17 +1398,17 @@ function Report(props) {
                       isLine ? (
                         <Polyline
                           path={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
-                          strokeColor="#0000FF"
+                          strokeColor="#2563EB"
                           strokeOpacity={1.0}
-                          strokeWeight={1.5}
+                          strokeWeight={2.5}
                           zIndex={150}
                         />
                       ) : (
                         <Polygon
                           paths={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
-                          strokeColor="#0000FF"
+                          strokeColor="#2563EB"
                           strokeOpacity={1.0}
-                          strokeWeight={1.5}
+                          strokeWeight={2.5}
                           fillOpacity={0}
                           zIndex={150}
                         />
@@ -1379,9 +1420,9 @@ function Report(props) {
                         <Polygon
                           key={`uploaded-multi-polygon-${index}`}
                           paths={polygonPath}
-                          strokeColor="#0000FF"
+                          strokeColor="#2563EB"
                           strokeOpacity={1.0}
-                          strokeWeight={1.5}
+                          strokeWeight={2.5}
                           fillOpacity={0}
                           zIndex={150}
                         />
@@ -1425,27 +1466,6 @@ function Report(props) {
                       </InfoWindow>
                     )}
                   </Map>
-
-                  {area != null ? (
-                    <span className={changeLayoutForReport ? `bg-[#F3EDE8] text-gray-800 h-[78vh] p-2 pb-4 gandhi-family rounded-b-xl` : `bg-[#F3EDE8] text-gray-800 h-[66vh] p-2 pb-4 gandhi-family rounded-b-xl`}
-                      style={{ 
-                        display: 'flex', 
-                        alignItems: 'end', 
-                        letterSpacing: '0.05em', 
-                        fontFamily: '"Gandhi Sans Regular"' 
-                        }}
-                        >
-                      {" "}
-                      {"Area: "}{parseFloat(roundToTwoDecimals(area))} square kilometers
-                      {props.bufferArea > 0 && (
-                        <span style={{ marginLeft: '10px' }}>
-                          {" | Buffer Distance: "}{props.bufferArea} KM
-                        </span>
-                      )}
-                    </span>
-                  ) : (
-                    ""
-                  )}
                 </div>
                 <div className="ml-2 mt-8 md:mt-0 ">
                   {" "}

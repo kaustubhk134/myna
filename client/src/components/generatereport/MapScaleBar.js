@@ -83,32 +83,43 @@ const MapScaleBar = ({ map, className = "", style }) => {
       className={className}
       style={{
         position: "absolute",
-        bottom: 34,
-        left: 12,
+        bottom: 8,
+        left: 8,
         zIndex: 1100,
-        background: "rgba(255, 255, 255, 0.88)",
-        padding: "4px 8px",
-        borderRadius: 4,
-        boxShadow: "0 1px 4px rgba(0,0,0,0.3)",
-        border: "1px solid rgba(0,0,0,0.18)",
+        background: "rgba(255, 255, 255, 0.94)",
+        padding: "3px 6px 4px",
+        borderRadius: 2,
+        boxShadow: "0 1px 3px rgba(0,0,0,0.28)",
         pointerEvents: "none",
-        fontFamily: '"Gandhi Sans Regular", sans-serif',
-        fontSize: 11,
+        fontFamily: "Arial, Helvetica, sans-serif",
+        fontSize: 10,
         fontWeight: 600,
         color: "#111",
-        lineHeight: 1.2,
+        lineHeight: 1,
+        letterSpacing: 0,
         ...style,
       }}
       aria-label={`Map scale ${scaleInfo.label}`}
     >
-      <div style={{ textAlign: "center", marginBottom: 2 }}>{scaleInfo.label}</div>
+      <div
+        style={{
+          textAlign: "center",
+          margin: 0,
+          padding: 0,
+          marginBottom: 2,
+          lineHeight: 1,
+        }}
+      >
+        {scaleInfo.label}
+      </div>
       <div
         style={{
           width: scaleInfo.widthPx,
-          height: 6,
-          borderLeft: "2px solid #111",
-          borderRight: "2px solid #111",
-          borderBottom: "2px solid #111",
+          height: 5,
+          margin: 0,
+          borderLeft: "1.5px solid #111",
+          borderRight: "1.5px solid #111",
+          borderBottom: "1.5px solid #111",
           boxSizing: "border-box",
         }}
       />

@@ -306,6 +306,18 @@ const HeatMap = (data) => {
           style={{ height: "70vh", width: window.innerWidth > 758 ? '70vw' : '91vw' }}
           mapTypeControl={false}
           streetViewControl={false}
+          fullscreenControl={false}
+          scaleControl={false}
+          clickableIcons={false}
+          styles={[
+            { featureType: "poi", stylers: [{ visibility: "off" }] },
+            { featureType: "transit", stylers: [{ visibility: "off" }] },
+            {
+              featureType: "road",
+              elementType: "labels.icon",
+              stylers: [{ visibility: "off" }],
+            },
+          ]}
         >
           {generateGrid}
           

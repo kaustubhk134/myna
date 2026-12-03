@@ -604,15 +604,25 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
   { canvas2 && getSeasonalChartData?.length && pdf.addPage(); }
     const secondImg = canvas2.toDataURL("image/png");
     const hotspotImageProperties = pdf.getImageProperties(secondImg);
-    // const pdfWidth = 180;
-    const hotspotImageHeight =
-      (hotspotImageProperties.height * 120) / hotspotImageProperties.width;
+    // Edge-to-edge map capture on the left; compact hotspot stats stay beside it
+    let mapImgWidth = 154;
+    const mapImgX = 5;
+    const mapImgY = 48;
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    let hotspotImageHeight =
+      (hotspotImageProperties.height * mapImgWidth) / hotspotImageProperties.width;
+    const maxMapHeight = pageHeight - mapImgY - 18;
+    if (hotspotImageHeight > maxMapHeight) {
+      const scale = maxMapHeight / hotspotImageHeight;
+      hotspotImageHeight = maxMapHeight;
+      mapImgWidth = mapImgWidth * scale;
+    }
      pdf.addImage(
       secondImg,
       "PNG",
-      15,
-      60,
-     100,
+      mapImgX,
+      mapImgY,
+      mapImgWidth,
       hotspotImageHeight,
       "three",
       "fast"
@@ -627,21 +637,27 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       body: hotspotList,
       headStyles: {
         fillColor: [154, 114, 105],
-        cellpadding: 4,
+        cellPadding: 2,
         textColor: [255, 255, 255],
         font: "GandhiFont",
         fontStyle: "bold",
+        fontSize: 8,
       },
       head: [["Top Hotspots", "No of Species"]],
       styles: {
-        cellPadding: 3, // Set padding for all cells
+        cellPadding: 2,
         font: "GandhiSans-Regular",
         fontStyle: "normal",
+        fontSize: 7,
       },
+      columnStyles: {
+        0: { cellWidth: 32 },
+        1: { cellWidth: 16, halign: "center" },
+      },
+      tableWidth: 46,
       rowPageBreak: "avoid",
-      startY: 60,
-      // startY: 60,
-      margin: { left: 116 },
+      startY: 48,
+      margin: { left: 161, right: 4 },
       didParseCell: function (data) {
         const { row } = data;
         if (row.section !== "head") {
