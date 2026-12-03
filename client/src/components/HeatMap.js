@@ -13,7 +13,13 @@ const HeatMap = (data) => {
   const [uniqueIdentifiersCount, setUniqueIdentifiersCount] = useState({});
   const [polyCount, setPolyCount] = useState(null);
   const [newBufferdata, setNewBufferdata] = useState(null);
-  const [mapBaseLayer, setMapBaseLayer] = useState('roadmap'); // roadmap | hybrid
+  const isBaseLayerControlled = data.mapBaseLayer != null;
+  const [internalMapBaseLayer, setInternalMapBaseLayer] = useState('roadmap'); // roadmap | hybrid
+  const mapBaseLayer = isBaseLayerControlled ? data.mapBaseLayer : internalMapBaseLayer;
+  const setMapBaseLayer = (next) => {
+    if (data.onMapBaseLayerChange) data.onMapBaseLayerChange(next);
+    if (!isBaseLayerControlled) setInternalMapBaseLayer(next);
+  };
   const heatMapInstanceRef = useRef(null);
   const [heatMapInstance, setHeatMapInstance] = useState(null);
 
@@ -270,11 +276,13 @@ const HeatMap = (data) => {
 
   return (
     <div className="map-container relative flex justify-between items-start h-[70vh] w-[91vw] md:w-[70vw]">
-      <BaseLayerToggle
-        value={mapBaseLayer}
-        onChange={setMapBaseLayer}
-        style={{ position: 'absolute', top: 8, right: 8, zIndex: 1100 }}
-      />
+      {!data.hideBaseLayerToggle && (
+        <BaseLayerToggle
+          value={mapBaseLayer}
+          onChange={setMapBaseLayer}
+          style={{ position: 'absolute', top: 8, right: 8, zIndex: 1100 }}
+        />
+      )}
       <MapScaleBar map={heatMapInstance} />
       {gridBounds.latMin !== 0 && (
         <Map
@@ -284,6 +292,7 @@ const HeatMap = (data) => {
           onReady={(mapProps, map) => {
             heatMapInstanceRef.current = map;
             setHeatMapInstance(map);
+            if (typeof data.onMapInstance === 'function') data.onMapInstance(map);
             if (data.google?.maps?.MapTypeId) {
               map.setMapTypeId(
                 mapBaseLayer === 'hybrid'

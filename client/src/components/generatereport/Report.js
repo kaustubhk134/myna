@@ -116,7 +116,37 @@ function Report(props) {
   const [newBufferdata, setNewBufferdata] = useState(null);
   const [mapBaseLayer, setMapBaseLayer] = useState("roadmap"); // roadmap | hybrid
   const reportMapInstanceRef = useRef(null);
+  const heatMapInstanceRef = useRef(null);
   const [reportMapInstance, setReportMapInstance] = useState(null);
+
+  const applyMapBaseLayer = (map) => {
+    if (!map || !props.google?.maps?.MapTypeId) return;
+    map.setMapTypeId(
+      mapBaseLayer === "hybrid"
+        ? props.google.maps.MapTypeId.HYBRID
+        : props.google.maps.MapTypeId.ROADMAP
+    );
+  };
+
+  const waitForMapTiles = (map, timeoutMs = 1500) =>
+    new Promise((resolve) => {
+      if (!map || !props.google?.maps?.event) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const timeout = setTimeout(finish, timeoutMs);
+      props.google.maps.event.addListenerOnce(map, "tilesloaded", () => {
+        clearTimeout(timeout);
+        // Brief paint delay so hybrid/satellite tiles are on screen for html2canvas
+        setTimeout(finish, 250);
+      });
+    });
 
   useEffect(() => {
     if (Object.keys(allYearsCount).length > 0) {
@@ -412,42 +442,41 @@ function Report(props) {
   const onReportMapReady = (mapProps, map) => {
     reportMapInstanceRef.current = map;
     setReportMapInstance(map);
-    if (props.google?.maps?.MapTypeId) {
-      map.setMapTypeId(
-        mapBaseLayer === "hybrid"
-          ? props.google.maps.MapTypeId.HYBRID
-          : props.google.maps.MapTypeId.ROADMAP
-      );
-    }
+    applyMapBaseLayer(map);
     if (!mapZoomOut) onMapReady(mapProps, map);
   };
 
   useEffect(() => {
-    const map = reportMapInstanceRef.current;
-    if (!map || !props.google?.maps?.MapTypeId) return;
-    map.setMapTypeId(
-      mapBaseLayer === "hybrid"
-        ? props.google.maps.MapTypeId.HYBRID
-        : props.google.maps.MapTypeId.ROADMAP
-    );
+    applyMapBaseLayer(reportMapInstanceRef.current);
+    applyMapBaseLayer(heatMapInstanceRef.current);
   }, [mapBaseLayer, props.google]);
 
 
 
 
   useEffect(() => {
+    let cancelled = false;
     let delayTimeout;
 
     if (changeLayoutForReport) {
       window.dispatchEvent(new Event('resize'));
-      delayTimeout = setTimeout(() => {
+      delayTimeout = setTimeout(async () => {
+        // Keep the preview basemap (Map | Satellite) for PDF screenshots
+        applyMapBaseLayer(reportMapInstanceRef.current);
+        applyMapBaseLayer(heatMapInstanceRef.current);
+        await Promise.all([
+          waitForMapTiles(reportMapInstanceRef.current),
+          waitForMapTiles(heatMapInstanceRef.current),
+        ]);
+        if (cancelled) return;
+
         createTrackMiddlewareForPdfGenerate(mediumForReport)
 
         handleDownloadPdf(
           PrintScreen,
           otherScreen,
-          heatmapRef,
           chartRef,
+          heatmapRef,
           mostCommonSpeciesDiv,
           seasonalChartDiv,
           header,
@@ -507,12 +536,13 @@ function Report(props) {
       }, 3000);
     }
     return () => {
+      cancelled = true;
       // Clear the timeout if the component is unmounted or changeLayoutForReport changes
       if (delayTimeout) {
         clearTimeout(delayTimeout);
       }
     };
-  }, [changeLayoutForReport, otherScreen, chartRef, heatmapRef]);
+  }, [changeLayoutForReport, otherScreen, chartRef, heatmapRef, mapBaseLayer]);
 
 
   const [initialCenter, setInitialCenter] = useState({ lat: 25.21, lng: 79.32 });
@@ -1268,11 +1298,13 @@ function Report(props) {
             <div className="mb-16 py-4 sm:px-0 lg:px-10 md:px-0" style={{ height: "70vh" }}>
               <div className="p-2 grid grid-cols-1 md:grid-cols-3  mx-0 md:mx-20 lg:mx-20 mb-16" style={{ height: "70vh" }}>
                 <div className="grid col-span-2 relative" ref={otherScreen} >
-                  <BaseLayerToggle
-                    value={mapBaseLayer}
-                    onChange={setMapBaseLayer}
-                    style={{ position: "absolute", top: 8, right: 8, zIndex: 1100 }}
-                  />
+                  {!changeLayoutForReport && (
+                    <BaseLayerToggle
+                      value={mapBaseLayer}
+                      onChange={setMapBaseLayer}
+                      style={{ position: "absolute", top: 8, right: 8, zIndex: 1100 }}
+                    />
+                  )}
                   <MapScaleBar
                     map={reportMapInstance}
                     style={{
@@ -1463,6 +1495,12 @@ function Report(props) {
                     mapBoundary={(showDistrictBoundary && boundaryData) || uploadedMultiPolygonPaths || convertedData || (isEditedMultiPolygon ? null : editedData) || formattedData}
                     newPolygon={props.newPolygon}
                     bufferArea={props.bufferArea}
+                    mapBaseLayer={mapBaseLayer}
+                    onMapBaseLayerChange={setMapBaseLayer}
+                    hideBaseLayerToggle={changeLayoutForReport}
+                    onMapInstance={(map) => {
+                      heatMapInstanceRef.current = map;
+                    }}
                   />
                   <div>
                     <div className="bottom-0 left-0 w-full flex justify-center items-center bg-white mt-[10px]">
