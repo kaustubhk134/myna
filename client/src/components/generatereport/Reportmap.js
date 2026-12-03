@@ -174,19 +174,27 @@ const convertToTurfGeoJSON = (source) => {
     // Deep clone to avoid mutating the original data
     let cleanFeature = JSON.parse(JSON.stringify(feature));
 
-    // FIX: Ensure Polygon is closed for Turf.js
-    if (cleanFeature.geometry && cleanFeature.geometry.type === "Polygon") {
+    // FIX: Ensure Polygon / MultiPolygon rings are closed for Turf.js
+    if (cleanFeature.geometry?.type === "Polygon") {
       const coords = cleanFeature.geometry.coordinates[0];
-      
       if (coords && coords.length >= 3) {
         const first = coords[0];
         const last = coords[coords.length - 1];
-
-        // If first and last points don't match, Turf will throw the LinearRing error
         if (first[0] !== last[0] || first[1] !== last[1]) {
           coords.push([first[0], first[1]]);
         }
       }
+    } else if (cleanFeature.geometry?.type === "MultiPolygon") {
+      (cleanFeature.geometry.coordinates || []).forEach((polygon) => {
+        const coords = polygon?.[0];
+        if (coords && coords.length >= 3) {
+          const first = coords[0];
+          const last = coords[coords.length - 1];
+          if (first[0] !== last[0] || first[1] !== last[1]) {
+            coords.push([first[0], first[1]]);
+          }
+        }
+      });
     }
     return cleanFeature;
   }
@@ -296,26 +304,69 @@ const convertToTurfGeoJSON = (source) => {
   // };
 const _onCreate = (e) => {
     props.setMediumForReport("polygonR");
-    // props.setNewPolygon(e.layer);
-    
-    // 1. Get the raw coordinates from the layer
-    const latlngs = e.layer.getLatLngs();
-    
-    // 2. Identify the type (Polygon vs Polyline/Line)
-    // Polygons have nested arrays, Polylines are flat
-    const isPolygon = Array.isArray(latlngs[0]);
-    
-    // 3. Flatten only if it's a Polygon
-    const flat = isPolygon ? latlngs[0] : latlngs;
 
-    // Safety check: Ensure flat is an array before mapping
-    if (Array.isArray(flat)) {
-        const geoCoords = flat.map(p => [p.lng, p.lat]);
-        props.setOrgPolyCoords(geoCoords);
+    const latlngs = e.layer.getLatLngs();
+    const isPolygon = e.layer instanceof L.Polygon || Array.isArray(latlngs[0]);
+
+    // Lines stay single-shape; polygons collect every drawn part into MultiPolygon
+    if (!isPolygon) {
+      const flat = Array.isArray(latlngs[0]) ? latlngs[0] : latlngs;
+      if (Array.isArray(flat)) {
+        props.setOrgPolyCoords(flat.map((p) => [p.lng, p.lat]));
         setEditedData(flat);
+      }
+      props.setNewPolygon(e);
+      return;
     }
 
-    props.setNewPolygon(e); 
+    const map = e.layer._map;
+    const polygonRings = [];
+    const polygonPaths = [];
+
+    const closeCoords = (coords) => {
+      if (!coords?.length) return coords;
+      const first = coords[0];
+      const last = coords[coords.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) {
+        coords.push([first[0], first[1]]);
+      }
+      return coords;
+    };
+
+    if (map) {
+      map.eachLayer((layer) => {
+        if (!(layer instanceof L.Polygon) || layer instanceof L.Rectangle) return;
+        // Only Geoman-drawn shapes (skip GeoJSON / boundary layers)
+        if (!layer.pm) return;
+        const layerLatLngs = layer.getLatLngs();
+        const ring = Array.isArray(layerLatLngs[0]) ? layerLatLngs[0] : layerLatLngs;
+        if (!Array.isArray(ring) || ring.length < 3) return;
+        const path = ring.map((p) => ({ lat: p.lat, lng: p.lng }));
+        const coords = closeCoords(ring.map((p) => [p.lng, p.lat]));
+        polygonPaths.push(path);
+        polygonRings.push([coords]);
+      });
+    }
+
+    // Fallback to the just-created layer if map scan found nothing
+    if (!polygonRings.length) {
+      const ring = Array.isArray(latlngs[0]) ? latlngs[0] : latlngs;
+      const path = ring.map((p) => ({ lat: p.lat, lng: p.lng }));
+      const coords = closeCoords(ring.map((p) => [p.lng, p.lat]));
+      polygonPaths.push(path);
+      polygonRings.push([coords]);
+    }
+
+    const geometry =
+      polygonRings.length === 1
+        ? { type: "Polygon", coordinates: polygonRings[0] }
+        : { type: "MultiPolygon", coordinates: polygonRings };
+
+    const feature = { type: "Feature", properties: {}, geometry };
+    props.setOrgPolyCoords(polygonRings[0][0]);
+    // Single polygon: flat path; multiple: array of paths for report/heatmap
+    setEditedData(polygonPaths.length === 1 ? polygonPaths[0] : polygonPaths);
+    props.setNewPolygon(feature);
   };
 
   const _onDeleted = () => {

@@ -198,30 +198,33 @@ function Report(props) {
 
   const closeHandler = () => {
     if (!selectedState && editedData) {
-      // 1. Identify geometry type seamlessly from context
-      const feature = dataForMap?.features?.[0] || dataForMap;
-      const geometryType = feature?.geometry?.type || (isLine ? "LineString" : "Polygon");
-      const isLineShape = geometryType === "LineString" || geometryType === "polyline";
+      // Prefer MultiPolygon FeatureCollection when multiple rings were drawn
+      const convertedEdited = formatEditedData(editedData);
+      if (convertedEdited?.features?.length) {
+        setUploadedgeojson(convertedEdited);
+      } else {
+        const feature = dataForMap?.features?.[0] || dataForMap;
+        const geometryType = feature?.geometry?.type || (isLine ? "LineString" : "Polygon");
+        const isLineShape = geometryType === "LineString" || geometryType === "polyline";
 
-      // 2. Structuring coordinates according to geometry constraints
-      const latlngs = isLineShape
-        ? editedData.map((point) => [point.lng, point.lat]) // Flat structural mapping for LineStrings
-        : [editedData.map((point) => [point.lng, point.lat])]; // Double nested mapping array for standard Polygons
+        const latlngs = isLineShape
+          ? editedData.map((point) => [point.lng, point.lat])
+          : [editedData.map((point) => [point.lng, point.lat])];
 
-      const featureCollection = {
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            properties: {},
-            geometry: {
-              type: geometryType,
-              coordinates: latlngs,
+        setUploadedgeojson({
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: {
+                type: geometryType,
+                coordinates: latlngs,
+              },
             },
-          },
-        ],
-      };
-      setUploadedgeojson(featureCollection);
+          ],
+        });
+      }
     }
 
     // 3. COMPLETE CLEANUP: Wipe UI elements, buffers, and layers cleanly
@@ -277,8 +280,12 @@ function Report(props) {
   const type = geometry?.type;
 
   let convertedData = [];
-  // Disjoint uploaded MultiPolygon parts — one Google Polygon path each
+  // Disjoint MultiPolygon parts — one Google Polygon path each (upload or drawn)
   let uploadedMultiPolygonPaths = null;
+  const isEditedMultiPolygon =
+    Array.isArray(editedData?.[0]) &&
+    editedData[0]?.[0] &&
+    typeof editedData[0][0].lat === "number";
 
   if (type === "Polygon") {
     // Polygons have an extra level of nesting: [[ [lng, lat], [lng, lat] ]]
@@ -294,8 +301,14 @@ function Report(props) {
     convertedData = uploadedMultiPolygonPaths.flat();
   }
   if (editedData) {
-    convertedData = null;
-    uploadedMultiPolygonPaths = null;
+    if (isEditedMultiPolygon) {
+      // Manually drawn multiple polygons — same MultiPolygon path list as uploads
+      uploadedMultiPolygonPaths = editedData;
+      convertedData = editedData.flat();
+    } else {
+      convertedData = null;
+      uploadedMultiPolygonPaths = null;
+    }
   }
 
 
@@ -544,26 +557,68 @@ function Report(props) {
   };
 
   const formatEditedData = (editedData) => {
-    if (Array.isArray(editedData) && editedData.length > 0) {
-      if (editedData[0] && editedData[0].lat !== undefined && editedData[0].lng !== undefined) {
-        return {
-          type: "FeatureCollection",
-          features: [
-            {
-              type: "Feature",
-              geometry: {
-                type: "Polygon",
-                coordinates: [editedData.map(point => [point.lng, point.lat])]
-              },
-              properties: {
-                stroke: "#ff0000",
-                "stroke-opacity": 1,
-                "fill-opacity": 0
-              }
-            }
-          ]
-        };
+    if (!Array.isArray(editedData) || editedData.length === 0) {
+      return { type: "FeatureCollection", features: [] };
+    }
+
+    const closeRing = (ring) => {
+      const coords = ring.map((point) => [point.lng, point.lat]);
+      if (!coords.length) return coords;
+      const first = coords[0];
+      const last = coords[coords.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) {
+        coords.push([first[0], first[1]]);
       }
+      return coords;
+    };
+
+    // Multiple drawn polygons: [[{lat,lng},...], [{lat,lng},...]]
+    if (
+      Array.isArray(editedData[0]) &&
+      editedData[0]?.[0] &&
+      editedData[0][0].lat !== undefined
+    ) {
+      const coordinates = editedData
+        .map((ring) => [closeRing(ring)])
+        .filter((polygon) => polygon[0]?.length >= 4);
+      return {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            geometry: {
+              type: coordinates.length > 1 ? "MultiPolygon" : "Polygon",
+              coordinates:
+                coordinates.length > 1 ? coordinates : coordinates[0] || [],
+            },
+            properties: {
+              stroke: "#ff0000",
+              "stroke-opacity": 1,
+              "fill-opacity": 0,
+            },
+          },
+        ],
+      };
+    }
+
+    if (editedData[0] && editedData[0].lat !== undefined && editedData[0].lng !== undefined) {
+      return {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            geometry: {
+              type: "Polygon",
+              coordinates: [closeRing(editedData)],
+            },
+            properties: {
+              stroke: "#ff0000",
+              "stroke-opacity": 1,
+              "fill-opacity": 0,
+            },
+          },
+        ],
+      };
     }
     return { type: "FeatureCollection", features: [] };
   };
@@ -571,7 +626,14 @@ function Report(props) {
   useEffect(() => {
     if (editedData) {
       const convertedEditedData = formatEditedData(editedData);
-      const boundingBox = getBoundingBox(convertedEditedData.features[0].geometry.coordinates[0]);
+      const geometry = convertedEditedData.features[0]?.geometry;
+      if (!geometry) return;
+      const ring =
+        geometry.type === "MultiPolygon"
+          ? geometry.coordinates?.[0]?.[0]
+          : geometry.coordinates?.[0];
+      if (!ring?.length) return;
+      const boundingBox = getBoundingBox(ring);
       const grid = generateGrid(boundingBox);
       setGridPolygonsDataForMap(grid);
     }
@@ -621,13 +683,28 @@ function Report(props) {
 
   useEffect(() => {
     if (dataForMap && dataForMap.features && dataForMap.features.length > 0) {
-      const polygonBoundary = dataForMap.features[0].geometry.coordinates[0].map(point => ({ lat: point[1], lng: point[0] }));
-      const center = polygonBoundary.reduce((sum, point) => ({ lat: sum.lat + point.lat, lng: sum.lng + point.lng }), { lat: 0, lng: 0 });
+      const geometry = dataForMap.features[0].geometry;
+      const rings =
+        geometry?.type === "MultiPolygon"
+          ? (geometry.coordinates || []).map((polygon) => polygon?.[0]).filter(Boolean)
+          : geometry?.coordinates?.[0]
+            ? [geometry.coordinates[0]]
+            : [];
+      const polygonBoundary = rings
+        .flat()
+        .map((point) => ({ lat: point[1], lng: point[0] }));
+      if (!polygonBoundary.length) return;
+      const center = polygonBoundary.reduce(
+        (sum, point) => ({ lat: sum.lat + point.lat, lng: sum.lng + point.lng }),
+        { lat: 0, lng: 0 }
+      );
       const zoom = 9.5;
-      setInitialCenter({ lat: center.lat / polygonBoundary.length, lng: center.lng / polygonBoundary.length });
+      setInitialCenter({
+        lat: center.lat / polygonBoundary.length,
+        lng: center.lng / polygonBoundary.length,
+      });
       setZoom(zoom);
-      const coordinates = dataForMap.features[0].geometry.coordinates[0];
-      const boundingBox = getBoundingBox(coordinates);
+      const boundingBox = getBoundingBox(rings[0]);
       const grid = generateGrid(boundingBox);
       setGridPolygonsDataForMap(grid);
     }
@@ -678,7 +755,10 @@ function Report(props) {
   const MemoizedPolygonCenter = useMemo(() => {
     return {
       convertedData: convertedData && getPolygonCenter(convertedData, props.google),
-      editedData: editedData && getPolygonCenter(editedData, props.google),
+      editedData: editedData && getPolygonCenter(
+        isEditedMultiPolygon ? editedData.flat() : editedData,
+        props.google
+      ),
       boundaryData: boundaryData && getPolygonCenter(boundaryData, props.google),
       formattedData: formattedData && getPolygonCenter(formattedData, props.google)
     };
@@ -737,25 +817,38 @@ function Report(props) {
   useEffect(() => {
     if (!props.bufferData) return;
 
-    let coordinates;
+    const geometry =
+      props.bufferData.type === "FeatureCollection"
+        ? props.bufferData?.features?.[0]?.geometry
+        : props.bufferData.type === "Feature"
+          ? props.bufferData?.geometry
+          : null;
 
-    // Case 1: FeatureCollection
-    if (props.bufferData.type === 'FeatureCollection') {
-      coordinates = props.bufferData?.features?.[0]?.geometry?.coordinates?.[0];
+    if (!geometry?.coordinates) return;
+
+    if (geometry.type === "MultiPolygon") {
+      const parts = (geometry.coordinates || [])
+        .map((polygon) =>
+          polygon?.[0]?.map((coordPair) => ({
+            lng: coordPair[0],
+            lat: coordPair[1],
+          }))
+        )
+        .filter((path) => path?.length);
+      if (parts.length) {
+        setNewBufferdata(parts.length === 1 ? parts[0] : parts);
+      }
+      return;
     }
 
-    // Case 2: Single Feature
-    else if (props.bufferData.type === 'Feature') {
-      coordinates = props.bufferData?.geometry?.coordinates?.[0];
-    }
-
-    // Only continue if coordinates are found
+    const coordinates = geometry.coordinates[0];
     if (coordinates) {
-      const latLngArray = coordinates.map(coordPair => ({
-        lng: coordPair[0],
-        lat: coordPair[1],
-      }));
-      setNewBufferdata(latLngArray);
+      setNewBufferdata(
+        coordinates.map((coordPair) => ({
+          lng: coordPair[0],
+          lat: coordPair[1],
+        }))
+      );
     }
   }, [props.bufferData]);
 
@@ -1228,7 +1321,7 @@ function Report(props) {
 
 
                     {/* 2. RENDER THE MAIN SHAPE (Line or Polygon) — hide district boundary for locality reports */}
-                    {((showDistrictBoundary && boundaryData) || (!uploadedMultiPolygonPaths && convertedData) || editedData || formattedData) && (
+                    {((showDistrictBoundary && boundaryData) || (!uploadedMultiPolygonPaths && convertedData) || (!isEditedMultiPolygon && editedData) || formattedData) && (
                       isLine ? (
                         <Polyline
                           path={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
@@ -1262,19 +1355,22 @@ function Report(props) {
                         />
                       ))}
 
-                    {(newBufferdata) && (
-
-                      <Polygon
-                        key="buffered-area-display"
-                        paths={newBufferdata}
-                        strokeColor="#4F9BC0"
-                        strokeOpacity={0.8}
-                        strokeWeight={2}
-                        fillColor="#4F9BC0"
-                        fillOpacity={0.3}
-                        zIndex={151}
-                      />
-                    )}
+                    {newBufferdata &&
+                      (Array.isArray(newBufferdata[0]) && newBufferdata[0]?.[0]?.lat != null
+                        ? newBufferdata
+                        : [newBufferdata]
+                      ).map((bufferPath, index) => (
+                        <Polygon
+                          key={`buffered-area-display-${index}`}
+                          paths={bufferPath}
+                          strokeColor="#4F9BC0"
+                          strokeOpacity={0.8}
+                          strokeWeight={2}
+                          fillColor="#4F9BC0"
+                          fillOpacity={0.3}
+                          zIndex={151}
+                        />
+                      ))}
 
                     {/* 4. MARKERS AND INFOWINDOWS */}
                     {(capturedMarkers?.length > 0 ? capturedMarkers : getHotspotAreas).map((marker) => (
@@ -1360,11 +1456,11 @@ function Report(props) {
                     onMapReady={onMapReady}
                     isPolygon={editedData ? true : false}
                     stateName={stateName}
-                    paths={(showDistrictBoundary && boundaryData) || editedData || uploadedMultiPolygonPaths?.[0] || convertedData || newBufferdata || formattedData}
+                    paths={(showDistrictBoundary && boundaryData) || (isEditedMultiPolygon ? null : editedData) || uploadedMultiPolygonPaths || convertedData || newBufferdata || formattedData}
                     setPolygonsCount={setPolygonsCount}
                     bufferData={props.bufferData}
                     orgPolyCoords={props.orgPolyCoords}
-                    mapBoundary={(showDistrictBoundary && boundaryData) || uploadedMultiPolygonPaths?.[0] || convertedData || editedData || formattedData}
+                    mapBoundary={(showDistrictBoundary && boundaryData) || uploadedMultiPolygonPaths || convertedData || (isEditedMultiPolygon ? null : editedData) || formattedData}
                     newPolygon={props.newPolygon}
                     bufferArea={props.bufferArea}
                   />
