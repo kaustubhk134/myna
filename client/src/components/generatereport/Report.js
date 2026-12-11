@@ -78,8 +78,9 @@ function Report(props) {
     setBufferArea
   } = props;
 
-  const showDistrictBoundary = !selectedLocality;
-
+  // Selection map still hides the district outline for locality picks; the
+  // report map always draws the geography boundary when GeoJSON is present.
+  const showDistrictBoundary = Boolean(boundary?.features?.[0]?.geometry);
 
   const isTablet = useMediaQuery({ minWidth: 106, maxWidth: 624 });
   const monthNames = [
@@ -309,7 +310,8 @@ function Report(props) {
 
   const type = geometry?.type;
 
-  let convertedData = [];
+  // null (not []) so || fallbacks can reach geography MultiPolygon paths
+  let convertedData = null;
   // Disjoint MultiPolygon parts — one Google Polygon path each (upload or drawn)
   let uploadedMultiPolygonPaths = null;
   const isEditedMultiPolygon =
@@ -319,16 +321,20 @@ function Report(props) {
 
   if (type === "Polygon") {
     // Polygons have an extra level of nesting: [[ [lng, lat], [lng, lat] ]]
-    convertedData = geometry.coordinates[0]?.map(([lng, lat]) => ({ lat, lng })) || [];
+    const ring = geometry.coordinates[0]?.map(([lng, lat]) => ({ lat, lng }));
+    convertedData = ring?.length ? ring : null;
   } else if (type === "LineString") {
     // LineStrings are: [ [lng, lat], [lng, lat] ]
-    convertedData = geometry.coordinates?.map(([lng, lat]) => ({ lat, lng })) || [];
+    const line = geometry.coordinates?.map(([lng, lat]) => ({ lat, lng }));
+    convertedData = line?.length ? line : null;
   } else if (type === "MultiPolygon") {
     uploadedMultiPolygonPaths = (geometry.coordinates || [])
       .map((polygon) => polygon?.[0]?.map(([lng, lat]) => ({ lat, lng })))
       .filter((path) => path?.length);
     // Keep a flat path for center/fallback calculations
-    convertedData = uploadedMultiPolygonPaths.flat();
+    convertedData = uploadedMultiPolygonPaths.length
+      ? uploadedMultiPolygonPaths.flat()
+      : null;
   }
   if (editedData) {
     if (isEditedMultiPolygon) {
@@ -341,19 +347,74 @@ function Report(props) {
     }
   }
 
+  const hasPath = (path) => Array.isArray(path) && path.length > 0;
 
-  const boundaryData = boundary?.features[0]?.geometry.type == 'Polygon'
-    && boundary?.features[0]?.geometry.coordinates.length == 1
-    && boundary?.features[0]?.geometry?.coordinates[0]?.map(([lng, lat]) => ({ lat, lng }))
-    || (boundary?.features[0]?.geometry.type == 'Polygon'
-      //  && boundary?.features[0]?.geometry.coordinates.length == 2
-      && boundary?.features[0]?.geometry?.coordinates[0]?.map(([lng, lat]) => ({ lat, lng })))
+  // Stable path conversion — depend on `boundary` so we don't rebuild every render
+  const { boundaryData, boundaryMultiPolygonPaths, geographyBoundaryPaths, formattedData } =
+    useMemo(() => {
+      const geometry = boundary?.features?.[0]?.geometry;
+      if (!geometry) {
+        return {
+          boundaryData: null,
+          boundaryMultiPolygonPaths: null,
+          geographyBoundaryPaths: null,
+          formattedData: null,
+        };
+      }
 
-  const newData = boundary?.features[0]?.geometry?.type == 'MultiPolygon'
-    // && boundary?.features[0]?.geometry?.coordinates.length > 2
-    && boundary?.features[0]?.geometry?.coordinates
+      // Downsample very dense district rings so Google Maps reliably paints them
+      const toLatLngRing = (ring) => {
+        if (!Array.isArray(ring) || ring.length < 3) return null;
+        const step = ring.length > 1200 ? Math.ceil(ring.length / 800) : 1;
+        const simplified = [];
+        for (let i = 0; i < ring.length; i += step) {
+          const pt = ring[i];
+          if (!Array.isArray(pt) || pt.length < 2) continue;
+          const lng = Number(pt[0]);
+          const lat = Number(pt[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          simplified.push({ lat, lng });
+        }
+        // Ensure ring is closed for Polygon rendering
+        if (simplified.length >= 3) {
+          const first = simplified[0];
+          const last = simplified[simplified.length - 1];
+          if (first.lat !== last.lat || first.lng !== last.lng) {
+            simplified.push({ ...first });
+          }
+        }
+        return simplified.length >= 4 ? simplified : null;
+      };
 
-  const formattedData = newData && newData?.map(polygon => polygon[0]?.map(([lng, lat]) => ({ lat, lng })));
+      if (geometry.type === "Polygon") {
+        const ring = toLatLngRing(geometry.coordinates?.[0]);
+        return {
+          boundaryData: ring,
+          boundaryMultiPolygonPaths: null,
+          geographyBoundaryPaths: ring,
+          formattedData: null,
+        };
+      }
+
+      if (geometry.type === "MultiPolygon") {
+        const parts = (geometry.coordinates || [])
+          .map((polygon) => toLatLngRing(polygon?.[0]))
+          .filter(Boolean);
+        return {
+          boundaryData: null,
+          boundaryMultiPolygonPaths: parts.length ? parts : null,
+          geographyBoundaryPaths: parts.length === 1 ? parts[0] : null,
+          formattedData: parts.length ? parts : null,
+        };
+      }
+
+      return {
+        boundaryData: null,
+        boundaryMultiPolygonPaths: null,
+        geographyBoundaryPaths: null,
+        formattedData: null,
+      };
+    }, [boundary]);
 
   useEffect(() => {
     if (getHotspotAreas.length > 0 && polygonData.length === 0) {
@@ -420,31 +481,179 @@ function Report(props) {
 
   const mapRef = useRef(null);
 
-  // This function will calculate and return the bounds for the boundary data
-  const getBoundsForPolygon = (boundaryData) => {
+  // Flatten one ring or many rings into LatLngBounds
+  const getBoundsForPolygon = (paths) => {
     const bounds = new props.google.maps.LatLngBounds();
-    boundaryData.forEach(coord => {
-      bounds.extend(new props.google.maps.LatLng(coord.lat, coord.lng));
+    const rings =
+      Array.isArray(paths?.[0]) && paths[0]?.[0]?.lat != null
+        ? paths
+        : hasPath(paths)
+          ? [paths]
+          : [];
+    rings.forEach((ring) => {
+      ring.forEach((coord) => {
+        if (coord?.lat != null && coord?.lng != null) {
+          bounds.extend(new props.google.maps.LatLng(coord.lat, coord.lng));
+        }
+      });
     });
     return bounds;
   };
 
   // This will be triggered when the map is loaded
   const onMapReady = (mapProps, map) => {
-    const dataToUse = boundaryData || convertedData || editedData;
+    const dataToUse =
+      (showDistrictBoundary &&
+        (boundaryData ||
+          (boundaryMultiPolygonPaths?.length
+            ? boundaryMultiPolygonPaths
+            : null))) ||
+      uploadedMultiPolygonPaths ||
+      convertedData ||
+      (!isEditedMultiPolygon ? editedData : null) ||
+      formattedData;
 
-    if (dataToUse) {
+    if (hasPath(dataToUse) || (Array.isArray(dataToUse?.[0]) && dataToUse[0]?.[0]?.lat != null)) {
       const bounds = getBoundsForPolygon(dataToUse);
-      map.fitBounds(bounds);
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds);
+      }
     }
+  };
+
+  const geographyBoundaryOverlaysRef = useRef([]);
+  const boundaryRef = useRef(boundary);
+  boundaryRef.current = boundary;
+
+  const clearGeographyBoundaryOverlays = () => {
+    geographyBoundaryOverlaysRef.current.forEach((overlay) => {
+      try {
+        if (overlay?.setMap) overlay.setMap(null);
+      } catch (_) {
+        /* ignore */
+      }
+    });
+    geographyBoundaryOverlaysRef.current = [];
+    const map = reportMapInstanceRef.current;
+    if (map?.data) {
+      try {
+        const toRemove = [];
+        map.data.forEach((feature) => toRemove.push(feature));
+        toRemove.forEach((feature) => map.data.remove(feature));
+      } catch (_) {
+        /* ignore */
+      }
+    }
+  };
+
+  const drawGeographyBoundaryOnMap = (map) => {
+    if (!map || !props.google?.maps) return false;
+    clearGeographyBoundaryOverlays();
+
+    const geojson = boundaryRef.current;
+    const geometry = geojson?.features?.[0]?.geometry;
+    if (!geometry) return false;
+
+    // Prefer Data layer — handles Polygon / MultiPolygon GeoJSON directly
+    try {
+      map.data.setStyle({
+        strokeColor: "#2563EB",
+        strokeOpacity: 1,
+        strokeWeight: 3,
+        fillColor: "#2563EB",
+        fillOpacity: 0.08,
+        zIndex: 150,
+        clickable: false,
+      });
+      map.data.addGeoJson(
+        geojson.type === "FeatureCollection"
+          ? geojson
+          : { type: "FeatureCollection", features: [geojson] }
+      );
+
+      const bounds = new props.google.maps.LatLngBounds();
+      map.data.forEach((feature) => {
+        feature.getGeometry()?.forEachLatLng?.((latLng) => bounds.extend(latLng));
+      });
+      if (!mapZoomOut && !bounds.isEmpty()) {
+        map.fitBounds(bounds, 40);
+      }
+      return true;
+    } catch (err) {
+      console.warn("Data-layer boundary failed, falling back to Polygon:", err);
+    }
+
+    // Fallback: native Polygon overlays from memoized paths
+    const parts = hasPath(boundaryData)
+      ? [boundaryData]
+      : boundaryMultiPolygonPaths?.length
+        ? boundaryMultiPolygonPaths
+        : [];
+    if (!parts.length) return false;
+
+    parts.forEach((path) => {
+      const poly = new props.google.maps.Polygon({
+        paths: path,
+        strokeColor: "#2563EB",
+        strokeOpacity: 1,
+        strokeWeight: 3,
+        fillColor: "#2563EB",
+        fillOpacity: 0.08,
+        zIndex: 150,
+        clickable: false,
+        map,
+      });
+      geographyBoundaryOverlaysRef.current.push(poly);
+    });
+    const bounds = getBoundsForPolygon(parts.length === 1 ? parts[0] : parts);
+    if (!mapZoomOut && bounds && !bounds.isEmpty()) {
+      map.fitBounds(bounds, 40);
+    }
+    return true;
   };
 
   const onReportMapReady = (mapProps, map) => {
     reportMapInstanceRef.current = map;
     setReportMapInstance(map);
     applyMapBaseLayer(map);
-    if (!mapZoomOut) onMapReady(mapProps, map);
+    const drewBoundary = drawGeographyBoundaryOnMap(map);
+    if (!drewBoundary && !mapZoomOut) onMapReady(mapProps, map);
   };
+
+  // Re-draw when boundary GeoJSON arrives/changes after the map is ready
+  useEffect(() => {
+    const map = reportMapInstanceRef.current;
+    if (!map) return undefined;
+    drawGeographyBoundaryOnMap(map);
+    return () => clearGeographyBoundaryOverlays();
+  }, [boundary, reportMapInstance, props.google]);
+
+  // Re-fit when upload/draw paths arrive after the map has already mounted
+  useEffect(() => {
+    const map = reportMapInstanceRef.current;
+    if (!map || mapZoomOut || !props.google) return;
+    if (boundary?.features?.[0]?.geometry) return;
+    const dataToUse =
+      uploadedMultiPolygonPaths ||
+      convertedData ||
+      (!isEditedMultiPolygon ? editedData : null);
+    if (
+      hasPath(dataToUse) ||
+      (Array.isArray(dataToUse?.[0]) && dataToUse[0]?.[0]?.lat != null)
+    ) {
+      const bounds = getBoundsForPolygon(dataToUse);
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds);
+      }
+    }
+  }, [
+    boundary,
+    convertedData,
+    editedData,
+    uploadedMultiPolygonPaths,
+    mapZoomOut,
+    props.google,
+  ]);
 
   useEffect(() => {
     applyMapBaseLayer(reportMapInstanceRef.current);
@@ -703,12 +912,16 @@ function Report(props) {
   }, [changeLayoutForReport, boundaryData]);
 
   useEffect(() => {
-    if (boundary) {
-      const boundaryBoundingBox = getBoundingBox(boundary.features[0].geometry.coordinates[0]);
-      const boundaryGrid = generateGrid(boundaryBoundingBox);
-      setGridPolygonsDataForMap(boundaryGrid);
-
-    }
+    if (!boundary?.features?.[0]?.geometry) return;
+    const geometry = boundary.features[0].geometry;
+    const ring =
+      geometry.type === "MultiPolygon"
+        ? geometry.coordinates?.[0]?.[0]
+        : geometry.coordinates?.[0];
+    if (!ring?.length) return;
+    const boundaryBoundingBox = getBoundingBox(ring);
+    const boundaryGrid = generateGrid(boundaryBoundingBox);
+    setGridPolygonsDataForMap(boundaryGrid);
   }, [changeLayoutForReport, boundary]);
 
   useEffect(() => {
@@ -784,15 +997,21 @@ function Report(props) {
 
   const MemoizedPolygonCenter = useMemo(() => {
     return {
-      convertedData: convertedData && getPolygonCenter(convertedData, props.google),
-      editedData: editedData && getPolygonCenter(
+      convertedData: hasPath(convertedData) && getPolygonCenter(convertedData, props.google),
+      editedData: hasPath(isEditedMultiPolygon ? editedData?.flat() : editedData) && getPolygonCenter(
         isEditedMultiPolygon ? editedData.flat() : editedData,
         props.google
       ),
-      boundaryData: boundaryData && getPolygonCenter(boundaryData, props.google),
-      formattedData: formattedData && getPolygonCenter(formattedData, props.google)
+      boundaryData: hasPath(boundaryData) && getPolygonCenter(boundaryData, props.google),
+      formattedData: hasPath(formattedData?.flat?.() ? formattedData.flat() : formattedData) &&
+        getPolygonCenter(
+          Array.isArray(formattedData?.[0]) && formattedData[0]?.[0]?.lat != null
+            ? formattedData.flat()
+            : formattedData,
+          props.google
+        ),
     };
-  }, [convertedData, editedData, boundaryData, formattedData, props.google]);
+  }, [convertedData, editedData, boundaryData, formattedData, props.google, isEditedMultiPolygon]);
 
 
 
@@ -1381,7 +1600,7 @@ function Report(props) {
                       MemoizedPolygonCenter.newBufferdata ||
                       MemoizedPolygonCenter.editedData ||
                       (showDistrictBoundary && MemoizedPolygonCenter.boundaryData) ||
-                      MemoizedPolygonCenter.formattedData ||
+                      (showDistrictBoundary && MemoizedPolygonCenter.formattedData) ||
                       (getHotspotAreas?.[0] && {
                         lat: getHotspotAreas[0].latitude,
                         lng: getHotspotAreas[0].longitude,
@@ -1393,11 +1612,15 @@ function Report(props) {
                     {/* 1. RENDER THE BUFFERED AREA (Always a Polygon because a buffer is an area) */}
 
 
-                    {/* 2. RENDER THE MAIN SHAPE (Line or Polygon) — hide district boundary for locality reports */}
-                    {((showDistrictBoundary && boundaryData) || (!uploadedMultiPolygonPaths && convertedData) || (!isEditedMultiPolygon && editedData) || formattedData) && (
+                    {/* Geography district/state outline is drawn via map.data
+                        in drawGeographyBoundaryOnMap (more reliable than JSX Polygon). */}
+
+                    {/* Uploaded / drawn shapes */}
+                    {((!uploadedMultiPolygonPaths && hasPath(convertedData)) ||
+                      (!isEditedMultiPolygon && hasPath(editedData))) && (
                       isLine ? (
                         <Polyline
-                          path={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
+                          path={convertedData || editedData}
                           strokeColor="#2563EB"
                           strokeOpacity={1.0}
                           strokeWeight={2.5}
@@ -1405,11 +1628,12 @@ function Report(props) {
                         />
                       ) : (
                         <Polygon
-                          paths={(showDistrictBoundary && boundaryData) || convertedData || editedData || formattedData}
+                          paths={convertedData || editedData}
                           strokeColor="#2563EB"
                           strokeOpacity={1.0}
                           strokeWeight={2.5}
-                          fillOpacity={0}
+                          fillOpacity={0.08}
+                          fillColor="#2563EB"
                           zIndex={150}
                         />
                       )
@@ -1423,7 +1647,8 @@ function Report(props) {
                           strokeColor="#2563EB"
                           strokeOpacity={1.0}
                           strokeWeight={2.5}
-                          fillOpacity={0}
+                          fillOpacity={0.08}
+                          fillColor="#2563EB"
                           zIndex={150}
                         />
                       ))}
@@ -1508,11 +1733,26 @@ function Report(props) {
                     onMapReady={onMapReady}
                     isPolygon={editedData ? true : false}
                     stateName={stateName}
-                    paths={(showDistrictBoundary && boundaryData) || (isEditedMultiPolygon ? null : editedData) || uploadedMultiPolygonPaths || convertedData || newBufferdata || formattedData}
+                    paths={
+                      (showDistrictBoundary &&
+                        (boundaryData || boundaryMultiPolygonPaths)) ||
+                      (isEditedMultiPolygon ? null : editedData) ||
+                      uploadedMultiPolygonPaths ||
+                      convertedData ||
+                      newBufferdata ||
+                      formattedData
+                    }
                     setPolygonsCount={setPolygonsCount}
                     bufferData={props.bufferData}
                     orgPolyCoords={props.orgPolyCoords}
-                    mapBoundary={(showDistrictBoundary && boundaryData) || uploadedMultiPolygonPaths || convertedData || (isEditedMultiPolygon ? null : editedData) || formattedData}
+                    mapBoundary={
+                      (showDistrictBoundary &&
+                        (boundaryData || boundaryMultiPolygonPaths)) ||
+                      uploadedMultiPolygonPaths ||
+                      convertedData ||
+                      (isEditedMultiPolygon ? null : editedData) ||
+                      formattedData
+                    }
                     newPolygon={props.newPolygon}
                     bufferArea={props.bufferArea}
                     mapBaseLayer={mapBaseLayer}

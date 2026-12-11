@@ -710,76 +710,69 @@ function Main(props) {
 
 
   useEffect(() => {
-    // console.log('statesJsonData updated:', statesJsonData);
-
     try {
       if (selectedState && statesJsonData && Object.keys(statesJsonData).length > 0) {
-        setIsStateData(true); 
-        
-        // console.log('Processed statesJsonData:', statesJsonData);
-        
-        const toJson = {
-          "type": "FeatureCollection",
-          "features": [
+        // Never let a late state response overwrite an already-selected district
+        // boundary — that left the report map with Bihar's outline while zoomed
+        // into Madhepura (blue district line gone from the viewport).
+        if (selectedCounty) {
+          return;
+        }
+        setIsStateData(true);
+        setBoundary({
+          type: "FeatureCollection",
+          features: [
             {
-              "type": statesJsonData.type,
-              "properties": statesJsonData.properties,
-              "geometry": statesJsonData.geometry,
-            }
-          ]
-        };
-
-        setBoundary(toJson);
+              type: "Feature",
+              properties: statesJsonData.properties,
+              geometry: statesJsonData.geometry,
+            },
+          ],
+        });
       }
     } catch (error) {
       console.error('Error processing state boundary:', error);
     }
-  }, [statesJsonData]);
+  }, [statesJsonData, selectedState, selectedCounty]);
 
 
   useEffect(() => {
-    // console.log('district updated:', districtJsonData);
     try {
       if (selectedCounty && districtJsonData && Object.keys(districtJsonData).length > 0) {
-        setIsStateData(false); 
+        setIsStateData(false);
         let totalArea = 0;
-      
-       if(districtJsonData.properties.AREA != '' || districtJsonData.properties.AREA != null){
-        // console.log(districtJsonData.properties.AREA);
-        setArea(districtJsonData.properties.AREA);
-       }else if(districtJsonData){
-        const geometry = districtJsonData.geometry;
-        if (geometry.type === "Polygon") {
-          totalArea = getAreaOfPolygon(geometry.coordinates[0]) / 1000000;
-        } else if (geometry.type === "MultiPolygon") {
-          geometry.coordinates.forEach((polygon) => {
-            totalArea += getAreaOfPolygon(polygon[0]) / 1000000; 
-          });
-        }
-        setArea(totalArea);
-       }
-        
 
-        // Keep district geometry available for reports, but do not show it on the
-        // selection map once a locality (analysis unit) is chosen.
-        if (!selectedLocality) {
-          const toJson = {
-            "type": "FeatureCollection",
-            "features": [
-              {
-                "type": districtJsonData.type,
-                "properties": districtJsonData.properties,
-                "geometry": districtJsonData.geometry,
-              }
-            ]
-          };
-          setBoundary(toJson);
+        if (districtJsonData.properties.AREA != '' || districtJsonData.properties.AREA != null) {
+          setArea(districtJsonData.properties.AREA);
+        } else if (districtJsonData) {
+          const geometry = districtJsonData.geometry;
+          if (geometry.type === "Polygon") {
+            totalArea = getAreaOfPolygon(geometry.coordinates[0]) / 1000000;
+          } else if (geometry.type === "MultiPolygon") {
+            geometry.coordinates.forEach((polygon) => {
+              totalArea += getAreaOfPolygon(polygon[0]) / 1000000;
+            });
+          }
+          setArea(totalArea);
         }
-      } 
+
+        // Always keep district geometry for report/heatmap maps.
+        // Selection map still hides the outline when a locality is chosen.
+        setBoundary({
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: districtJsonData.properties,
+              geometry: districtJsonData.geometry,
+            },
+          ],
+        });
+      }
     } catch (error) {
-      console.error('Error processing state boundary:', error);
+      console.error('Error processing district boundary:', error);
     }
-  }, [districtJsonData, selectedLocality]);
+  }, [districtJsonData, selectedCounty]);
 
 
   

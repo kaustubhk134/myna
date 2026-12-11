@@ -372,6 +372,6 @@ const HeatMap = (data) => {
 };
 
 export default GoogleApiWrapper({
-  apiKey: 'AIzaSyDhVAmY9KJ7SggfZqNrDrD_S3i6t7Nz1ig',
+  apiKey: process.env.REACT_APP_API_KEY,
 })(HeatMap);
 
