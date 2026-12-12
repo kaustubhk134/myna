@@ -308,6 +308,20 @@ function Main(props) {
     formData.append("start", value);
     formData.append("end", value2);
 
+    // Ensure district geometry is present before opening the report map
+    if (selectedCounty && districtJsonData?.geometry) {
+      setBoundary({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: districtJsonData.properties || {},
+            geometry: districtJsonData.geometry,
+          },
+        ],
+      });
+    }
+
     setShowreport(true);
     GET_COUNT_BY_SCIENTIFIC_NAME(
       uploadedgeojson || newPolygon

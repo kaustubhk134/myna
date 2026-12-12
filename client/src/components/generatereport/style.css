@@ -355,3 +355,298 @@
   display: none !important;
 }
 /* *********************** */
+
+/* PDF generate — bird flight loading scene */
+.pdf-bird-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, #FFF6E0 0%, transparent 55%),
+    linear-gradient(180deg, #C9E4F0 0%, #E8F0E4 42%, #F3EDE8 100%);
+}
+
+.pdf-bird-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pdf-bird-cloud {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  filter: blur(1px);
+  animation: pdf-cloud-drift linear infinite;
+}
+
+.pdf-bird-cloud::before,
+.pdf-bird-cloud::after {
+  content: "";
+  position: absolute;
+  background: inherit;
+  border-radius: 999px;
+}
+
+.pdf-bird-cloud.c1 {
+  width: 120px;
+  height: 36px;
+  top: 12%;
+  left: -20%;
+  animation-duration: 28s;
+}
+.pdf-bird-cloud.c1::before {
+  width: 52px;
+  height: 52px;
+  top: -28px;
+  left: 18px;
+}
+.pdf-bird-cloud.c1::after {
+  width: 40px;
+  height: 40px;
+  top: -18px;
+  left: 55px;
+}
+
+.pdf-bird-cloud.c2 {
+  width: 90px;
+  height: 28px;
+  top: 28%;
+  left: -30%;
+  animation-duration: 36s;
+  animation-delay: -12s;
+  opacity: 0.7;
+}
+.pdf-bird-cloud.c2::before {
+  width: 40px;
+  height: 40px;
+  top: -22px;
+  left: 14px;
+}
+.pdf-bird-cloud.c2::after {
+  width: 32px;
+  height: 32px;
+  top: -14px;
+  left: 42px;
+}
+
+.pdf-bird-cloud.c3 {
+  width: 140px;
+  height: 40px;
+  top: 18%;
+  left: -25%;
+  animation-duration: 42s;
+  animation-delay: -22s;
+  opacity: 0.5;
+}
+.pdf-bird-cloud.c3::before {
+  width: 58px;
+  height: 58px;
+  top: -30px;
+  left: 24px;
+}
+.pdf-bird-cloud.c3::after {
+  width: 44px;
+  height: 44px;
+  top: -20px;
+  left: 70px;
+}
+
+@keyframes pdf-cloud-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(140vw); }
+}
+
+.pdf-bird-flyer {
+  position: absolute;
+  width: 42px;
+  height: 24px;
+  color: #3F2E2A;
+  opacity: 0.85;
+  animation-name: pdf-bird-fly;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.pdf-bird-flyer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.pdf-bird-flyer .wing-up,
+.pdf-bird-flyer .wing-down {
+  transform-origin: 18px 12px;
+}
+
+.pdf-bird-flyer .wing-up {
+  animation: pdf-wing-up 0.35s ease-in-out infinite;
+}
+
+.pdf-bird-flyer .wing-down {
+  animation: pdf-wing-down 0.35s ease-in-out infinite;
+}
+
+.pdf-bird-flyer.b1 {
+  top: 22%;
+  animation-duration: 9s;
+  animation-delay: 0s;
+  width: 48px;
+  height: 28px;
+}
+.pdf-bird-flyer.b2 {
+  top: 38%;
+  animation-duration: 11s;
+  animation-delay: -3s;
+  width: 34px;
+  height: 20px;
+  opacity: 0.65;
+}
+.pdf-bird-flyer.b3 {
+  top: 55%;
+  animation-duration: 8s;
+  animation-delay: -5.5s;
+  width: 40px;
+  height: 23px;
+  color: #6B4F3A;
+}
+.pdf-bird-flyer.b4 {
+  top: 30%;
+  animation-duration: 13s;
+  animation-delay: -7s;
+  width: 28px;
+  height: 16px;
+  opacity: 0.5;
+}
+.pdf-bird-flyer.b5 {
+  top: 62%;
+  animation-duration: 10s;
+  animation-delay: -1.5s;
+  width: 36px;
+  height: 21px;
+  color: #5A4638;
+}
+
+@keyframes pdf-bird-fly {
+  0% {
+    transform: translate(-12vw, 0) scaleX(1);
+  }
+  45% {
+    transform: translate(55vw, -18px) scaleX(1);
+  }
+  50% {
+    transform: translate(58vw, -10px) scaleX(-1);
+  }
+  95% {
+    transform: translate(-8vw, 12px) scaleX(-1);
+  }
+  100% {
+    transform: translate(-12vw, 0) scaleX(1);
+  }
+}
+
+@keyframes pdf-wing-up {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes pdf-wing-down {
+  0%, 100% { transform: rotate(16deg); }
+  50% { transform: rotate(-20deg); }
+}
+
+.pdf-bird-card {
+  position: relative;
+  z-index: 2;
+  margin: 0 1rem;
+  width: 100%;
+  max-width: 22rem;
+  text-align: center;
+  padding: 2rem 1.5rem 1.75rem;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #D6C7B8;
+  box-shadow: 0 16px 48px rgba(63, 46, 42, 0.14);
+  backdrop-filter: blur(6px);
+}
+
+.pdf-loader {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 1.25rem;
+}
+
+.pdf-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border-style: solid;
+  border-color: transparent;
+  box-sizing: border-box;
+}
+
+.pdf-loader-ring-outer {
+  border-width: 3px;
+  border-top-color: #DAB830;
+  border-right-color: #DAB830;
+  animation: pdf-loader-spin 1s linear infinite;
+}
+
+.pdf-loader-ring-inner {
+  inset: 10px;
+  border-width: 3px;
+  border-bottom-color: #9A7269;
+  border-left-color: #9A7269;
+  animation: pdf-loader-spin 0.75s linear infinite reverse;
+}
+
+.pdf-loader-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #DAB830;
+  box-shadow: 0 0 0 4px rgba(218, 184, 48, 0.2);
+  animation: pdf-loader-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pdf-loader-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pdf-loader-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.72);
+    opacity: 0.65;
+  }
+}
+
+.pdf-bird-progress-track {
+  margin-top: 1.25rem;
+  height: 6px;
+  width: 100%;
+  overflow: hidden;
+  background: #E6DED4;
+}
+
+.pdf-bird-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #9A7269, #DAB830);
+  transition: width 0.3s linear;
+}
