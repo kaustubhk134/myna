@@ -47,7 +47,8 @@ export const UserReducer = (state = initState, action) => {
       case "GET_COMPLETE_LIST_OF_SPECIES_GI":
         return {
           ...state,
-          completeListOfSpeciesGi: action?.payload,
+          // Always store an array — API error objects previously broke heatmap .forEach/.length
+          completeListOfSpeciesGi: Array.isArray(action?.payload) ? action.payload : [],
           completeListOfSpeciesGiFetchSuccess: true,
         };
     case "GET_WATERBIRD_CONGREGATION_DATA":

@@ -32,7 +32,7 @@ import ReoprtSkeleton from "./ReoprtSkeleton";
 import TableForEffortVariables from "./reportcomponents/TableForEffortVariables";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { calculateCentroid, calculateZoom, createTrackMiddlewareForPdfGenerate } from "./helpers/helperFunctions";
-import CustomHeatMap from '../HeatMap';
+import { HeatMapView as CustomHeatMap } from '../HeatMap';
 import Chart from "./BarChart";
 import * as turf from '@turf/turf';
 import BaseLayerToggle from "./BaseLayerToggle";
@@ -169,9 +169,11 @@ function Report(props) {
   }, [allYearsCount]);
 
   useEffect(() => {
-    if (completeListOfSpeciesGi.length > 0) {
-      // console.log("completeListOfSpeciesGi.length",completeListOfSpeciesGi.length)
+    // Only array payloads with rows unlock the heatmap (error objects must not crash .length)
+    if (Array.isArray(completeListOfSpeciesGi) && completeListOfSpeciesGi.length > 0) {
       setShowHeatMap(true);
+    } else {
+      setShowHeatMap(false);
     }
   }, [completeListOfSpeciesGi])
 
@@ -1843,7 +1845,7 @@ function Report(props) {
 
             {showHeatMap &&
               <div class='pr-0 pl-0 xsm:pr-[10px] sm:pr-[10px] xsm:pl-[10px] sm:pl-[10px]' style={{ display: polygonsCount < 1 || area <= 500 ? "block" : "block" }}>
-                <div ref={heatmapRef} className=' mt-[40rem] sm:mt-[27rem] md:mt-0 lg:mt-0 flex flex-col justify-center items-center relative'>
+                <div ref={heatmapRef} className='mt-8 sm:mt-10 md:mt-0 lg:mt-0 flex flex-col justify-center items-center relative'>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
                     <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: "24px" }}>HEATMAP</h2>
                     {!changeLayoutForReport && (
@@ -1869,6 +1871,7 @@ function Report(props) {
                     )}
                   </div>
                   <CustomHeatMap
+                    google={props.google}
                     sethighestNumber={sethighestNumber}
                     mapZoomOut={mapZoomOut}
                     isLine={isLine}

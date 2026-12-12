@@ -569,13 +569,16 @@ function Main(props) {
   const handleGeographyClick = (emitter) => {
     setUploadedFileName(null);
     setUploadedSourceFileName(null);
-        setBoundary(null);
-        setLocalityPin(null);
-    // setDistrictJsonData(null);
-    // setDistrictJsonData(null);
-    //  setSelectedState("");
-    //   setSelectedCounty("");
-    //   setSelectedLocality("");
+    setBoundary(null);
+    setLocalityPin(null);
+    // Drop prior upload/draw geometry so geography reports use district bounds + GI APIs
+    setUploadedgeojson(null);
+    setEditedData(null);
+    setNewPolygon(null);
+    setGeoJson(null);
+    setBufferData(null);
+    setOrgPolyCoords(null);
+    setArea(0);
     if (showGeographySign) {
       setSelectedState("");
       setSelectedCounty("");
