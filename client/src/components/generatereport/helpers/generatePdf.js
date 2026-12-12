@@ -316,7 +316,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     : 0;
   (soibData.length > 0 ||
     endemicData.length > 0 ||
-    waterBirdCongregationsData > 0 || iucnData.length > 0) &&
+    waterBirdCongregationsData.length > 0 ||
+    iucnData.length > 0) &&
     pdf.addPage();
   if (shouldDrawTable(soibData)) {
     pdf.autoTable({
@@ -755,71 +756,69 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdf.addPage();
   }
 
-      if (canvas5) {
-        const secondImg2 = canvasToDataUrl(canvas5);
-          if (secondImg2 && secondImg2.startsWith("data:image/png")) {
-            const hotspotImageProp = pdf.getImageProperties(secondImg2);
-            const pageWidth = pdf.internal.pageSize.getWidth();
-            const pageHeight = pdf.internal.pageSize.getHeight();
+  let speciesAccumulationDrawn = false;
+  if (canvas5) {
+    const secondImg2 = canvasToDataUrl(canvas5);
+    if (secondImg2 && secondImg2.startsWith("data:image/png")) {
+      const hotspotImageProp = pdf.getImageProperties(secondImg2);
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
 
-            const imgAspectRatio = hotspotImageProp.width / hotspotImageProp.height;
-            let imgWidth = pageWidth + 60 ;
-            let imgHeight = imgWidth / imgAspectRatio;
+      const imgAspectRatio = hotspotImageProp.width / hotspotImageProp.height;
+      let imgWidth = pageWidth + 60;
+      let imgHeight = imgWidth / imgAspectRatio;
 
-            if (imgHeight > pageHeight - 80) {
-              imgHeight = pageHeight - 80;
-              imgWidth = imgHeight * imgAspectRatio;
-            }
-
-            const xPos = (pageWidth - imgWidth) / 2;
-            const yPos = 60;
-
-            pdf.addImage(
-              secondImg2,
-              "PNG",
-              xPos,
-              yPos,
-              imgWidth,
-              imgHeight,
-              "five",
-              "fast"
-            );
-        }
+      if (imgHeight > pageHeight - 80) {
+        imgHeight = pageHeight - 80;
+        imgWidth = imgHeight * imgAspectRatio;
       }
+
+      const xPos = (pageWidth - imgWidth) / 2;
+      const yPos = 60;
+
+      pdf.addImage(
+        secondImg2,
+        "PNG",
+        xPos,
+        yPos,
+        imgWidth,
+        imgHeight,
+        "five",
+        "fast"
+      );
+      speciesAccumulationDrawn = true;
+    }
+  }
+
+  const seventhImg = canvasToDataUrl(canvas7);
+  if (seventhImg && seventhImg.startsWith("data:image/png")) {
+    // Charts are full-page visuals — only page-break when the previous chart was drawn
+    if (speciesAccumulationDrawn) {
       pdf.addPage();
+    }
+    const heatmapImageProperties = pdf.getImageProperties(seventhImg);
+    const pageWidthHmap = pdf.internal.pageSize.getWidth();
+    const imgWidthHmap = 280;
+    const xPosHmap = (pageWidthHmap - imgWidthHmap) / 2;
+    const mapYPosition = 60;
 
-    const seventhImg = canvasToDataUrl(canvas7);
-    const fifthImage = canvasToDataUrl(canvas5);
-    // console.log("fifthImage",fifthImage);
-    // console.log("heatmapRef.current.style.width",heatmapRef.current.style.width)
-    if(seventhImg && seventhImg.startsWith("data:image/png")){ 
-      // console.log("seventhImg",seventhImg)
-      const heatmapImageProperties = pdf.getImageProperties(seventhImg);
-      const pageWidthHmap = pdf.internal.pageSize.getWidth();
-      const imgWidthHmap = 280; // Fixed width (you can modify this)
-      const xPosHmap = (pageWidthHmap - imgWidthHmap) / 2; // Center horizontally
-      const mapYPosition = 60; // Starting position of the heatmap image
-      // const nextStartPosition = 40 + hotspotImageHeight + 20; 
+    const heatmapImageHeight =
+      (heatmapImageProperties.height * imgWidthHmap) /
+      heatmapImageProperties.width;
 
-      const heatmapImageHeight =
-        (heatmapImageProperties.height * imgWidthHmap) / heatmapImageProperties.width;
-        const heatmapEndY = mapYPosition + heatmapImageHeight;
-        const marginBelowSeventhImg = 10; // Adjust this value as needed
-        const yPos = heatmapEndY + marginBelowSeventhImg;
-        
-        pdf.addImage(
-          seventhImg,
-          "PNG",
-          xPosHmap,
-          mapYPosition,
-          imgWidthHmap,
-          heatmapImageHeight,
-          "seven",
-          "fast"
-        );
-      }
+    pdf.addImage(
+      seventhImg,
+      "PNG",
+      xPosHmap,
+      mapYPosition,
+      imgWidthHmap,
+      heatmapImageHeight,
+      "seven",
+      "fast"
+    );
+  }
 
-
+  // Complete list is a major section — start on a fresh page after chart/map visuals
   pdf.addPage();
   if (shouldDrawTable(completeListOfSpeciesData)) {
     pdf.autoTable({
@@ -837,7 +836,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       margin: { top: 0},
       fontStyle: "normal",
       rowPageBreak: "avoid",
-      startY:40,
+      startY: 40,
     });
       tableStartPage = pdf.internal.getNumberOfPages();
       pdf.autoTable({
