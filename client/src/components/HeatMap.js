@@ -23,21 +23,13 @@ const HeatMap = (data) => {
   const heatMapInstanceRef = useRef(null);
   const [heatMapInstance, setHeatMapInstance] = useState(null);
 
-  // Default ~5 km; shrink for tiny districts (Diu etc.) so the grid is visible
-  const DEFAULT_STEP = 0.045;
+  // Fixed ~5 km grid (pre-9c263ff). Adaptive step/resolveCellPaths caused solid fills.
+  const STEP_SIZE = 0.045;
 
-  const getStepSize = (bounds) => {
-    if (!bounds) return DEFAULT_STEP;
-    const span = Math.max(bounds.latMax - bounds.latMin, bounds.lngMax - bounds.lngMin);
-    if (!Number.isFinite(span) || span <= 0) return DEFAULT_STEP;
-    // Aim for ~8–12 cells across the shorter span; clamp to [0.008, 0.045]
-    return Math.min(DEFAULT_STEP, Math.max(0.008, parseFloat((span / 10).toFixed(3))));
-  };
-
-  const snapToGrid = (value, step = DEFAULT_STEP) => {
-    const result = Math.floor(value / step + 1e-9) * step;
-    const decimals = step < 0.01 ? 4 : 3;
-    return parseFloat(result.toFixed(decimals));
+  // Snap to cell SW corner so data keys align with drawn squares
+  const snapToGrid = (value) => {
+    const result = Math.floor(value / STEP_SIZE + 1e-9) * STEP_SIZE;
+    return parseFloat(result.toFixed(3));
   };
 
   const getPolygonParts = (paths) => {
@@ -59,16 +51,13 @@ const HeatMap = (data) => {
       return;
     }
 
-    // Use current region step so GI keys align with drawn cells
-    const step = getStepSize(gridBounds);
-
     completeListOfSpeciesGi.forEach(entry => {
       const latNum = Number(entry.latitude);
       const lngNum = Number(entry.longitude);
       if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return;
 
-      const lat = snapToGrid(latNum, step);
-      const long = snapToGrid(lngNum, step);
+      const lat = snapToGrid(latNum);
+      const long = snapToGrid(lngNum);
       const latLongKey = `${lat}X${long}`;
       if (!locationMap[latLongKey]) { locationMap[latLongKey] = new Set(); }
       locationMap[latLongKey].add(entry.groupIdentifier);
@@ -79,7 +68,7 @@ const HeatMap = (data) => {
       result[latLong] = groupIds.size;
     }
     setUniqueIdentifiersCount(result);
-  }, [completeListOfSpeciesGi, gridBounds]);
+  }, [completeListOfSpeciesGi]);
 
   useEffect(() => {
     const values = Object.values(uniqueIdentifiersCount);
@@ -177,9 +166,6 @@ const HeatMap = (data) => {
     return parts.some((ring) => isPointInRing(point, ring));
   };
 
-  const isPointInSquare = (point, rLat, nextLat, rLng, nextLng) =>
-    point.lat >= rLat && point.lat <= nextLat && point.lng >= rLng && point.lng <= nextLng;
-
   const lineIntersection = (A, B, C, D) => {
     const den = (A.lng - B.lng) * (C.lat - D.lat) - (A.lat - B.lat) * (C.lng - D.lng);
     if (den === 0) return null;
@@ -220,41 +206,6 @@ const HeatMap = (data) => {
     return best;
   };
 
-  const cellIntersectsBoundary = (square, boundary, rLat, nextLat, rLng, nextLng) => {
-    const center = {
-      lat: (rLat + nextLat) / 2,
-      lng: (rLng + nextLng) / 2,
-    };
-    if (square.some((p) => isPointInPolygon(p, boundary))) return true;
-    if (isPointInPolygon(center, boundary)) return true;
-    return getPolygonParts(boundary).some((ring) =>
-      ring.some((p) => isPointInSquare(p, rLat, nextLat, rLng, nextLng))
-    );
-  };
-
-  const resolveCellPaths = (square, boundary, rLat, nextLat, rLng, nextLng) => {
-    const cornersInside = square.filter((p) => isPointInPolygon(p, boundary));
-    if (cornersInside.length === square.length) {
-      return [square];
-    }
-    if (cornersInside.length > 0) {
-      const clipped = clipPolygon(square, boundary);
-      if (clipped.length >= 3) return [clipped];
-    }
-
-    const overlapping = getPolygonParts(boundary).filter((ring) => {
-      const center = {
-        lat: (rLat + nextLat) / 2,
-        lng: (rLng + nextLng) / 2,
-      };
-      return (
-        ring.some((p) => isPointInSquare(p, rLat, nextLat, rLng, nextLng)) ||
-        isPointInRing(center, ring)
-      );
-    });
-    return overlapping.filter((ring) => ring.length >= 3);
-  };
-
   // Fit heatmap to region whenever bounds/paths are ready
   useEffect(() => {
     const map = heatMapInstanceRef.current;
@@ -280,9 +231,10 @@ const HeatMap = (data) => {
     }
   }, [gridBounds, newBufferdata, data.paths, data.mapBoundary, data.mapZoomOut, data.google, heatMapInstance]);
 
+  // Pre-9c263ff grid: fixed STEP_SIZE, clip cells to boundary (no full-ring fills)
   const generateGrid = useMemo(() => {
     const polygons = [];
-    if (!gridBounds) {
+    if (!gridBounds || !maxValue) {
       return { elements: [], count: 0 };
     }
 
@@ -292,19 +244,16 @@ const HeatMap = (data) => {
       return { elements: [], count: 0 };
     }
 
-    const effectiveMax = maxValue > 0 ? maxValue : 1;
-    const step = getStepSize(gridBounds);
-    const coordDecimals = step < 0.01 ? 4 : 3;
-    const startLat = snapToGrid(latMin, step);
-    const startLng = snapToGrid(lngMin, step);
+    const startLat = snapToGrid(latMin);
+    const startLng = snapToGrid(lngMin);
 
     let count = 0;
-    for (let lat = startLat; lat <= latMax + step; lat += step) {
-      for (let lng = startLng; lng <= lngMax + step; lng += step) {
-        const rLat = snapToGrid(lat, step);
-        const rLng = snapToGrid(lng, step);
-        const nextLat = parseFloat((rLat + step).toFixed(coordDecimals));
-        const nextLng = parseFloat((rLng + step).toFixed(coordDecimals));
+    for (let lat = startLat; lat <= latMax + STEP_SIZE; lat += STEP_SIZE) {
+      for (let lng = startLng; lng <= lngMax + STEP_SIZE; lng += STEP_SIZE) {
+        const rLat = snapToGrid(lat);
+        const rLng = snapToGrid(lng);
+        const nextLat = parseFloat((rLat + STEP_SIZE).toFixed(3));
+        const nextLng = parseFloat((rLng + STEP_SIZE).toFixed(3));
 
         const square = [
           { lat: rLat, lng: rLng },
@@ -314,37 +263,35 @@ const HeatMap = (data) => {
           { lat: rLat, lng: rLng }
         ];
 
-        if (!cellIntersectsBoundary(square, boundary, rLat, nextLat, rLng, nextLng)) {
-          continue;
-        }
+        const cornersInside = square.filter((p) => isPointInPolygon(p, boundary));
+        if (cornersInside.length === 0) continue;
 
-        const cellPaths = resolveCellPaths(square, boundary, rLat, nextLat, rLng, nextLng);
-        if (!cellPaths.length) continue;
+        const finalPaths =
+          cornersInside.length < square.length ? clipPolygon(square, boundary) : square;
+        if (finalPaths.length < 3) continue;
 
         const latLngKey = `${rLat}X${rLng}`;
         const hotspot = uniqueIdentifiersCount[latLngKey] || 0;
-        const normalized = hotspot > 0 ? Math.ceil((hotspot * 100) / effectiveMax) : 0;
+        const normalized = hotspot > 0 ? Math.ceil((hotspot * 100) / maxValue) : 0;
         const { color, fillOpacity } = getColorAndOpacity(normalized);
 
-        cellPaths.forEach((finalPaths, pathIndex) => {
-          polygons.push(
-            <Polygon
-              key={`cell-${rLat}-${rLng}-${count}-${pathIndex}`}
-              paths={finalPaths}
-              strokeColor="#000000"
-              strokeWeight={0.35}
-              fillColor={color}
-              fillOpacity={fillOpacity}
-              onMouseover={() => setHoveredCoords({
-                  lat: rLat,
-                  lng: rLng,
-                  latLngString: `${rLat} X ${rLng} & ${normalized}%`
-              })}
-              onMouseout={() => setHoveredCoords(null)}
-              zIndex={100}
-            />
-          );
-        });
+        polygons.push(
+          <Polygon
+            key={`cell-${rLat}-${rLng}-${count}`}
+            paths={finalPaths}
+            strokeColor="#000000"
+            strokeWeight={0.35}
+            fillColor={color}
+            fillOpacity={fillOpacity}
+            onMouseover={() => setHoveredCoords({
+                lat: rLat,
+                lng: rLng,
+                latLngString: `${rLat} X ${rLng} & ${normalized}%`
+            })}
+            onMouseout={() => setHoveredCoords(null)}
+            zIndex={100}
+          />
+        );
         count++;
       }
     }
