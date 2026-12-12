@@ -76,7 +76,7 @@ const handleClickRedirect = (value) => {
 }
 
 const Table3XN = (props) => {
-  const { heading, tableData, title1, title2, title3,title4, includesScientificName } =
+  const { heading, tableData, title1, title2, title3, title4, includesScientificName, changeLayoutForReport } =
     props;
   return (
     tableData?.length > 0 && (
@@ -112,8 +112,9 @@ const Table3XN = (props) => {
                 <StyledTableCell>
                   <span className="d-flex align-middle ">
                     <b className="gandhi-family-bold text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{title3}</b>
-                    {(title3 === "Frequency of Reporting" ||
-                      title3 === "1% of Biogeographic Population") && (
+                    {!changeLayoutForReport &&
+                      (title3 === "Frequency of Reporting" ||
+                        title3 === "1% of Biogeographic Population") && (
                         <Tooltip
                           title={
                             title3 === "Frequency of Reporting"
@@ -144,8 +145,9 @@ const Table3XN = (props) => {
                 <StyledTableCell>
                   <span className="d-flex align-middle ">
                     <b className="gandhi-family-bold text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{title4}</b>
-                    {(title4 === "Year of Latest Report" ||
-                      title4 === "Year of Report") && (
+                    {!changeLayoutForReport &&
+                      (title4 === "Year of Latest Report" ||
+                        title4 === "Year of Report") && (
                         <Tooltip
                           title={
                             title4 === "Year of Latest Report"

@@ -1548,6 +1548,7 @@ function Report(props) {
                       title3={"Frequency of Reporting"}
                       title4={"Year of Latest Report"}
                       includesScientificName={false}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
                   <Card className="md:mx-5 lg:mx-40 mb-4">
@@ -1560,6 +1561,7 @@ function Report(props) {
                       title3={"Frequency of Reporting"}
                       title4={"Year of Latest Report"}
                       includesScientificName={false}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
 
@@ -1572,6 +1574,7 @@ function Report(props) {
                       title3={"Frequency of Reporting"}
                       title4={"Year of Latest Report"}
                       includesScientificName={false}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
                   <Card className="md:mx-5 lg:mx-40 mb-4">
@@ -1583,6 +1586,7 @@ function Report(props) {
                       title3={"1% of Biogeographic Population"}
                       title4={"Year of Report"}
                       includesScientificName={true}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
                 </div>
@@ -1842,25 +1846,27 @@ function Report(props) {
                 <div ref={heatmapRef} className=' mt-[40rem] sm:mt-[27rem] md:mt-0 lg:mt-0 flex flex-col justify-center items-center relative'>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
                     <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: "24px" }}>HEATMAP</h2>
-                    <Tooltip
-                      title="Intensity of the colour of a grid is proportional to the number of complete checklists from that grid"
-                      placement="top"
-                      arrow
-                      enterTouchDelay={0} // show immediately on tap
-                      leaveTouchDelay={4000} // stays visible for 4s
-                      PopperProps={{
-                        modifiers: [
-                          {
-                            name: 'preventOverflow',
-                            options: {
-                              boundary: 'viewport',
+                    {!changeLayoutForReport && (
+                      <Tooltip
+                        title="Intensity of the colour of a grid is proportional to the number of complete checklists from that grid"
+                        placement="top"
+                        arrow
+                        enterTouchDelay={0} // show immediately on tap
+                        leaveTouchDelay={4000} // stays visible for 4s
+                        PopperProps={{
+                          modifiers: [
+                            {
+                              name: 'preventOverflow',
+                              options: {
+                                boundary: 'viewport',
+                              },
                             },
-                          },
-                        ],
-                      }}
-                    >
-                      <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7" />
-                    </Tooltip>
+                          ],
+                        }}
+                      >
+                        <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7" />
+                      </Tooltip>
+                    )}
                   </div>
                   <CustomHeatMap
                     sethighestNumber={sethighestNumber}
@@ -1937,7 +1943,7 @@ function Report(props) {
 
 
             <div ref={chartRef} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', transform: 'translateY(48px)', marginTop: !showHeatMap && getSeasonalChartData.length > 0 ? '28rem' : '6 rem', marginBottom: '6rem' }}>
-              <Chart mapZoomOut={mapZoomOut} />
+              <Chart mapZoomOut={mapZoomOut} changeLayoutForReport={changeLayoutForReport} />
             </div>
 
             <div className="p-1 lg:px-8 mt-8 text-xs lg:text-base mb-4">
@@ -1955,6 +1961,7 @@ function Report(props) {
                   <TableForEffortVariables
                     heading={"DATA CONTRIBUTIONS"}
                     effortDetails={getEffortDetails}
+                    changeLayoutForReport={changeLayoutForReport}
                   />
                 </div>
               </Card>
