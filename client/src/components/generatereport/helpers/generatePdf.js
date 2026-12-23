@@ -20,13 +20,20 @@ import {
   isHeadingRequired,
   generateCustomFirstCellWithScientificName,
   generateObservationList,
+  localizeCategory,
   createHyperlinkForYear,
   createHyperlinkForYearSoib
   // genrateSoibConcernStatus
 } from "./generateReportTableData";
 // import { data } from "autoprefixer";
 import { generateFirstPage } from "./generateFirstPage";
-import { getReportLabels } from "../../../i18n/reportLabels";
+import {
+  getReportLabels,
+  displayState,
+  displayDistrict,
+} from "../../../i18n/reportLabels";
+import { normalizeLanguage } from "../../../i18n";
+import { createPdfLocalizer, preloadScriptFonts, needsImageText } from "./pdfLocalization";
 export const handleDownloadPdf = async (
   PrintScreen,
   otherScreen,
@@ -77,17 +84,17 @@ export const handleDownloadPdf = async (
   getSeasonalChartData,
   labels,
   language = "en",
-
+  localizedReportName = ""
 ) => {
   const shouldDrawTable = (data) => {
     return data.length > 0 ? true : false;
   };
-  // PDF uses vector text (scannable) + year hyperlinks via autotable.
-  // Gandhi fonts are Latin-only, so PDF copy stays English while the on-screen preview can be localized.
+  // English: vector text with the Gandhi fonts (unchanged).
+  // Other languages: Latin text/numbers/hyperlinks stay vector; Indic text is rendered by
+  // the browser (Noto fonts, proper shaping) and embedded as images (see pdfLocalization.js).
+  const pdfLang = normalizeLanguage(language);
+  const L = getReportLabels(pdfLang);
   void labels;
-  void language;
-  const L = getReportLabels("en");
-  const pdfLang = "en";
   let tableStartPage = 0;
   let tableEndPage = 0;
   let backgroundColorForHeading = [];
@@ -95,6 +102,28 @@ export const handleDownloadPdf = async (
   const rowColors = ["#F3EDE8", "#C8D8DC"];
   setPdfDownloadStatus(L.pdf?.creatingLayout || "Creating Layout..");
   const pdf = new jsPDF({ format: "a4" });
+  const localizer = createPdfLocalizer(pdf, pdfLang);
+  if (localizer.enabled) {
+    const flatten = (o) =>
+      Object.values(o || {}).flatMap((v) => (typeof v === "object" ? flatten(v) : [String(v)]));
+    await preloadScriptFonts([
+      ...flatten(L),
+      displayState(selectedState, pdfLang),
+      displayDistrict(selectedCounty, pdfLang),
+      localizedReportName,
+    ]);
+    localizer.installAutoTable();
+  }
+  const localizeSpeciesCategories = (list) =>
+    Array.isArray(list)
+      ? list.map((item) =>
+          item && typeof item.species === "string"
+            ? { ...item, species: localizeCategory(item.species, pdfLang) }
+            : item
+        )
+      : list;
+  const localizedState = displayState(selectedState, pdfLang);
+  const localizedCounty = displayDistrict(selectedCounty, pdfLang);
   // capturing multiple images
   const captureCanvasOld = async (ref) => {
     if (!ref?.current) {
@@ -211,7 +240,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdfLang
   );
 
-  const hotspotList = generateHotspotData(getHotspotAreas);
+  const hotspotList = generateHotspotData(getHotspotAreas, pdfLang);
   const observationsList = generateObservationList(effortDetails, L);
   //writing first page with basic details to pdf in image format
   const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -233,14 +262,15 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     iucnRedListCount,
     migrateCount,
     totalCount,
-    cmsAppendixSpecies,
-    citesAppendixSpecies,
-    soibConservationConcernSpecies,
+    localizeSpeciesCategories(cmsAppendixSpecies),
+    localizeSpeciesCategories(citesAppendixSpecies),
+    localizeSpeciesCategories(soibConservationConcernSpecies),
     NT_Count,
     VU_Count,
     EN_Count,
     CR_Count,
-    L
+    L,
+    localizer.text
   );
   //working on next page which has IUCN RED... table
   const footerImg = canvas6.toDataURL("image/png");
@@ -614,8 +644,10 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     "fast"
   );
   { canvas2 && getSeasonalChartData?.length && pdf.addPage(); }
-    const secondImg = canvas2.toDataURL("image/png");
-    const hotspotImageProperties = pdf.getImageProperties(secondImg);
+    const secondImg = canvas2 ? canvas2.toDataURL("image/png") : null;
+    const hotspotImageProperties = secondImg
+      ? pdf.getImageProperties(secondImg)
+      : { width: 1, height: 1 };
     // Edge-to-edge map capture on the left; compact hotspot stats stay beside it
     let mapImgWidth = 154;
     const mapImgX = 5;
@@ -629,7 +661,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       hotspotImageHeight = maxMapHeight;
       mapImgWidth = mapImgWidth * scale;
     }
-     pdf.addImage(
+     secondImg && pdf.addImage(
       secondImg,
       "PNG",
       mapImgX,
@@ -753,7 +785,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       pdf.addPage();
 
       
-       const seventhImg = canvas7.toDataURL("image/png");
+       const seventhImg = canvas7 ? canvas7.toDataURL("image/png") : null;
     const fifthImage = canvas5?.toDataURL("image/png");
     // console.log("fifthImage",fifthImage);
     // console.log("heatmapRef.current.style.width",heatmapRef.current.style.width)
@@ -955,33 +987,40 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdf.setFont("GandhiFont", "bold");
     pdf.setTextColor("#ffffff");
     const pdfReportName = (reportName || "").toUpperCase();
-    const title = "BIRDS OF " + pdfReportName;
+    const title =
+      pdfLang === "en"
+        ? "BIRDS OF " + pdfReportName
+        : `${L.birdsOfUpper} ${(localizedReportName || reportName || "").toUpperCase()}`.trim();
     // Leave clear space for SoIB + MYNA logos on the left
     const titleMaxWidth = 152;
     const titleCenterX = 118;
-    let titleFontSize = 18;
+    const titleIsImage = localizer.enabled && needsImageText(title);
+    let titleFontSize = titleIsImage ? 16 : 18;
     pdf.setFontSize(titleFontSize);
-    while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
-      titleFontSize -= 0.5;
-      pdf.setFontSize(titleFontSize);
-    }
-    let titleLines = pdf.splitTextToSize(title, titleMaxWidth);
-    if (titleLines.length > 2) {
-      let truncated = title;
-      while (truncated.length > 20 && titleLines.length > 2) {
-        truncated = truncated.slice(0, -5).trimEnd() + "...";
-        titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
+    let titleLines = [title];
+    if (!titleIsImage) {
+      while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
+        titleFontSize -= 0.5;
+        pdf.setFontSize(titleFontSize);
+      }
+      titleLines = pdf.splitTextToSize(title, titleMaxWidth);
+      if (titleLines.length > 2) {
+        let truncated = title;
+        while (truncated.length > 20 && titleLines.length > 2) {
+          truncated = truncated.slice(0, -5).trimEnd() + "...";
+          titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
+        }
       }
     }
-    const titleY = titleLines.length > 1 ? 11 : 18;
-    pdf.text(titleLines, titleCenterX, titleY, { align: "center" });
+    const titleY = titleIsImage ? 14 : titleLines.length > 1 ? 11 : 18;
+    localizer.text(titleLines, titleCenterX, titleY, { align: "center" }, { maxWidth: titleMaxWidth });
     pdf.setFontSize(12);
     if (selectedState !== "") {
-      pdf.text("State: " + selectedState, 70, 27, "center");
-      pdf.text("District: " + selectedCounty, 140, 27, "center");
+      localizer.text(`${L.stateLabel}: ${localizedState}`, 70, 27, "center", { maxWidth: 62 });
+      localizer.text(`${L.districtLabel}: ${localizedCounty}`, 140, 27, "center", { maxWidth: 62 });
     }
     pdf.setFontSize(10);
-    pdf.text("Dates: " + dayjs(startDate).format("DD/MM/YYYY") + " " + "–" + " " + dayjs(endDate).format("DD/MM/YYYY"), 183, 35, "center");
+    localizer.text(`${L.dates}: ` + dayjs(startDate).format("DD/MM/YYYY") + " " + "–" + " " + dayjs(endDate).format("DD/MM/YYYY"), pdfLang === "en" ? 183 : 205, 35, pdfLang === "en" ? "center" : "right");
     pdf.setFontSize(12);
 
     pdf.setFont('GandhiSans-Regular', 'normal')
