@@ -31,6 +31,8 @@ export const generateFirstPage = (
   // note: 5th argument (image text options) is ignored by the plain jsPDF fallback
   const H = labels?.highlights || {};
   const I = labels?.iucn || {};
+  // Latin descriptions get a wider wrap so they stay on 2 lines, clear of the links below
+  const descWidth = { maxWidth: 44, vectorMaxWidth: 60 };
   pdf.setFontSize(20);
   pdf.setFont("GandhiFont", "bold");
   T(labels?.speciesDetails || "SPECIES DETAILS", 105, 60, "center");
@@ -47,7 +49,7 @@ export const generateFirstPage = (
     45,
     110,
     "center",
-    { maxWidth: 44 }
+    descWidth
   );
   pdf.setFillColor(243, 237, 232);
   pdf.rect(30, 127, 40, 18, "F");
@@ -59,7 +61,7 @@ export const generateFirstPage = (
     45,
     154,
     "center",
-    { maxWidth: 44 }
+    descWidth
   );
   pdf.setTextColor(23, 118, 252);
   pdf.textWithLink("State of India's Birds", 30, 162, {
@@ -77,7 +79,7 @@ export const generateFirstPage = (
     107,
     110,
     "center",
-    { maxWidth: 44 }
+    descWidth
   );
   pdf.setFillColor(243, 237, 232);
   pdf.rect(92, 127, 40, 18, "F");
@@ -90,7 +92,7 @@ export const generateFirstPage = (
     107,
     154,
     "center",
-    { maxWidth: 44 }
+    descWidth
   );
   pdf.setTextColor(23, 118, 252);
   pdf.textWithLink("Wild Life (Protection)", 91, 162, {
@@ -111,7 +113,7 @@ export const generateFirstPage = (
     170,
     110,
     "center",
-    { maxWidth: 44 }
+    descWidth
   );
   pdf.setTextColor(23, 118, 252);
   pdf.textWithLink("IUCN", 165, 118, { url: "https://www.iucn.org/" });
@@ -139,7 +141,7 @@ export const generateFirstPage = (
     170,
     154,
     "center",
-    { maxWidth: 44 }
+    descWidth
   );
   pdf.setFillColor(243, 237, 232);
   pdf.setFillColor(218, 184, 48);

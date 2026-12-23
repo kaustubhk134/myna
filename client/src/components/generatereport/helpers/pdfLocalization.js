@@ -170,7 +170,10 @@ export const createPdfLocalizer = (pdf, language = "en") => {
   const text = (str, x, y, opts, imgOpts) => {
     const value = Array.isArray(str) ? str.join("\n") : String(str ?? "");
     if (!enabled || !needsImageText(value)) {
-      return pdf.text(str, x, y, opts);
+      // jsPDF only wraps when given maxWidth itself, so split long labels here
+      const wrapAt = imgOpts?.vectorMaxWidth || imgOpts?.maxWidth;
+      const lines = wrapAt && typeof str === "string" ? pdf.splitTextToSize(str, wrapAt) : str;
+      return pdf.text(lines, x, y, opts);
     }
     const align = typeof opts === "string" ? opts : opts?.align || "left";
     const maxWidth = imgOpts?.maxWidth || (typeof opts === "object" ? opts?.maxWidth || 0 : 0);
