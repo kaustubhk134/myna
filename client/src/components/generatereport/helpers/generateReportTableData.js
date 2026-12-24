@@ -2,6 +2,12 @@
 // const pdf = new jsPDF({ format: "a4" });
 // import html2pdf from 'html2pdf.js';
 import { localizeBirdName } from "../../../i18n/birdNames";
+import { localizeCategoryLabel } from "../../../i18n/categoryLabels";
+import { displayLocality } from "../../../i18n/reportLabels";
+import i18n from "../../../i18n";
+
+const catLabel = (value, language = "en") =>
+  localizeCategoryLabel(value, (key) => i18n.t(key, { lng: language }));
 
 const generateCorrectPerentage=(value)=>
 {
@@ -38,7 +44,7 @@ export const generateIUCNData = (data, language = "en") => {
     data.map((item) => {
       return array.push([
         birdCell(item, language),
-        item.region,
+        catLabel(item.region, language),
         generateCorrectPerentage(item.percentage),
         // i have add this below line for extra column
         // generateCorrectPerentage(item.percentage),
@@ -117,6 +123,8 @@ export const generateWaterBirdCongregationData = (data, language = "en") => {
   }
 };
 
+export const localizeCategory = catLabel;
+
 export const generateObservationList=(data, labels)=>{
   try {
     let array = [];
@@ -138,8 +146,8 @@ export const generateCompleteListOfSpeciesData = (data, language = "en") => {
     data.map((item) => {
       return array.push([
         birdCell(item, language),
-        item.soibConcernStatus,
-        item.iucnCategory,
+        catLabel(item.soibConcernStatus, language),
+        catLabel(item.iucnCategory, language),
         item.endemicRegion,
         item.wpaSchedule,
       ]);
@@ -166,14 +174,14 @@ export const addPageIfLessSpaceLeft = (previousTableYAxis, useCase) => {
   }
   return false;
 };
-export const generateHotspotData = (data) => {
+export const generateHotspotData = (data, language = "en") => {
   try {
     let array = [];
     if (data.length < 1) {
       array.push(["No Data Available"]);
     }
     data.map((item, index) => {
-      return array.push([item.locality, item.count]);
+      return array.push([displayLocality(item.locality, language), item.count]);
     });
     return array;
   } catch(err) {
