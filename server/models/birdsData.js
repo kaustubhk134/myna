@@ -19,7 +19,10 @@ const merge = db.define(
     localityType: Sequelize.STRING,
     latitude: Sequelize.DOUBLE,
     longitude: Sequelize.DOUBLE,
-    observationDate: Sequelize.STRING,
+    // OLD: the date was stored as text
+    // observationDate: Sequelize.STRING,
+    // NEW: a date without a time
+    observationDate: Sequelize.DATEONLY,
     samplingEventIdentifier: Sequelize.STRING,
     protocolType: Sequelize.STRING,
     protocolCode: Sequelize.STRING,

@@ -136,11 +136,14 @@ const UserController = {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -153,11 +156,14 @@ const UserController = {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -169,11 +175,14 @@ const UserController = {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -334,11 +343,14 @@ const UserController = {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -351,11 +363,14 @@ const UserController = {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -367,11 +382,14 @@ const UserController = {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -651,7 +669,10 @@ async count3(req, res) {
   if (start && end) {
     whereConditions[Op.and] = [
       Sequelize.where(
-        Sequelize.fn("TO_DATE", Sequelize.col("observationDate"), "DD-MM-YYYY"),
+        // OLD: converted the text to a date on every row
+        // Sequelize.fn("TO_DATE", Sequelize.col("observationDate"), "DD-MM-YYYY"),
+        // NEW: the column is already a date
+        Sequelize.col("observationDate"),
         { [Op.between]: [start, end] }
       )
     ];
@@ -919,7 +940,10 @@ async graph(req, res) {
     const firstSeenMap = new Map();
 
     for (const { eBirdScientificName, observationDate } of allData) {
-      const parsed = moment(observationDate, 'DD-MM-YYYY', true); // DB expects this
+      // OLD: the database returned DD-MM-YYYY
+      // const parsed = moment(observationDate, 'DD-MM-YYYY', true); // DB expects this
+      // NEW: the database returns YYYY-MM-DD
+      const parsed = moment(observationDate, 'YYYY-MM-DD', true);
       if (!parsed.isValid()) continue;
 
       const year = parsed.year();
@@ -976,11 +1000,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -993,11 +1020,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -1009,11 +1039,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -1184,8 +1217,11 @@ async graph(req, res) {
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
-          const [day, month, year] = dateStr.split("-");
-          return new Date(`${year}-${month}-${day}`);
+          // OLD: the database returned DD-MM-YYYY
+          // const [day, month, year] = dateStr.split("-");
+          // return new Date(`${year}-${month}-${day}`);
+          // NEW: the database returns YYYY-MM-DD
+          return new Date(dateStr);
         }
         
         // First pass: Find the maximum observation date for each scientific name
@@ -1402,8 +1438,11 @@ async graph(req, res) {
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
-          const [day, month, year] = dateStr.split("-");
-          return new Date(`${year}-${month}-${day}`);
+          // OLD: the database returned DD-MM-YYYY
+          // const [day, month, year] = dateStr.split("-");
+          // return new Date(`${year}-${month}-${day}`);
+          // NEW: the database returns YYYY-MM-DD
+          return new Date(dateStr);
         }
         
         // First pass: Find the maximum observation date for each scientific name
@@ -1513,11 +1552,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -1530,11 +1572,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -1546,11 +1591,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -1723,8 +1771,11 @@ async graph(req, res) {
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
-          const [day, month, year] = dateStr.split("-");
-          const date = new Date(`${year}-${month}-${day}`);
+          // OLD: the database returned DD-MM-YYYY
+          // const [day, month, year] = dateStr.split("-");
+          // const date = new Date(`${year}-${month}-${day}`);
+          // NEW: the database returns YYYY-MM-DD
+          const date = new Date(dateStr);
           if (isNaN(date.getTime())) {
             throw new Error(`Invalid date: ${dateStr}`);
           }
@@ -1939,8 +1990,11 @@ async graph(req, res) {
         });
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
-          const [day, month, year] = dateStr.split("-");
-          return new Date(`${year}-${month}-${day}`);
+          // OLD: the database returned DD-MM-YYYY
+          // const [day, month, year] = dateStr.split("-");
+          // return new Date(`${year}-${month}-${day}`);
+          // NEW: the database returns YYYY-MM-DD
+          return new Date(dateStr);
         }
         // First pass: Find the maximum observation date for each scientific name
         results.forEach((entry) => {
@@ -2044,11 +2098,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -2061,11 +2118,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -2077,11 +2137,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -2242,8 +2305,11 @@ async graph(req, res) {
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
-          const [day, month, year] = dateStr.split("-");
-          return new Date(`${year}-${month}-${day}`);
+          // OLD: the database returned DD-MM-YYYY
+          // const [day, month, year] = dateStr.split("-");
+          // return new Date(`${year}-${month}-${day}`);
+          // NEW: the database returns YYYY-MM-DD
+          return new Date(dateStr);
         }
         
         // First pass: Find the maximum observation date for each scientific name
@@ -2459,8 +2525,11 @@ async graph(req, res) {
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
-          const [day, month, year] = dateStr.split("-");
-          return new Date(`${year}-${month}-${day}`);
+          // OLD: the database returned DD-MM-YYYY
+          // const [day, month, year] = dateStr.split("-");
+          // return new Date(`${year}-${month}-${day}`);
+          // NEW: the database returns YYYY-MM-DD
+          return new Date(dateStr);
         }
         
         // First pass: Find the maximum observation date for each scientific name
@@ -2567,11 +2636,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -2584,11 +2656,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -2600,11 +2675,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3002,11 +3080,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3033,11 +3114,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3050,11 +3134,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3080,11 +3167,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3096,11 +3186,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3125,11 +3218,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3314,7 +3410,10 @@ async graph(req, res) {
           const birdName = result.indiaChecklistCommonName;
           const scientificName = result.indiaChecklistScientificName;
           const resultMonth =
-            months[parseInt(result.observationDate.slice(3, 5)) - 1];
+            // OLD: month position in DD-MM-YYYY
+            // months[parseInt(result.observationDate.slice(3, 5)) - 1];
+            // NEW: month position in YYYY-MM-DD
+            months[parseInt(result.observationDate.slice(5, 7)) - 1];
 
           if (!birdData[birdName]) {
             birdData[birdName] = {
@@ -3365,7 +3464,10 @@ async graph(req, res) {
         // Iterate through your data and count occurrences for each month
         groupIdentifier.forEach((item) => {
           const observationDate = new Date(item.observationDate);
-          const month = item.observationDate.slice(3, 5);
+          // OLD: month position in DD-MM-YYYY
+          // const month = item.observationDate.slice(3, 5);
+          // NEW: month position in YYYY-MM-DD
+          const month = item.observationDate.slice(5, 7);
           const year = observationDate.getFullYear();
           const allSpeciesReported = item.allSpeciesReported;
 
@@ -3573,7 +3675,10 @@ async graph(req, res) {
           const birdName = result.indiaChecklistCommonName;
           const scientificName = result.indiaChecklistScientificName;
           const resultMonth =
-            months[parseInt(result.observationDate.slice(3, 5)) - 1];
+            // OLD: month position in DD-MM-YYYY
+            // months[parseInt(result.observationDate.slice(3, 5)) - 1];
+            // NEW: month position in YYYY-MM-DD
+            months[parseInt(result.observationDate.slice(5, 7)) - 1];
 
           if (!birdData[birdName] && birdNames.includes(birdName)) {
             birdData[birdName] = {
@@ -3628,7 +3733,10 @@ async graph(req, res) {
         // Iterate through your data and count occurrences for each month
         groupIdentifier.forEach((item) => {
           const observationDate = new Date(item.observationDate);
-          const month = item.observationDate.slice(3, 5);
+          // OLD: month position in DD-MM-YYYY
+          // const month = item.observationDate.slice(3, 5);
+          // NEW: month position in YYYY-MM-DD
+          const month = item.observationDate.slice(5, 7);
           const year = observationDate.getFullYear();
           const allSpeciesReported = item.allSpeciesReported;
 
@@ -3811,7 +3919,10 @@ async graph(req, res) {
           const birdName = result.indiaChecklistCommonName;
           const scientificName = result.indiaChecklistScientificName;
           const resultMonth =
-            months[parseInt(result.observationDate.slice(3, 5)) - 1];
+            // OLD: month position in DD-MM-YYYY
+            // months[parseInt(result.observationDate.slice(3, 5)) - 1];
+            // NEW: month position in YYYY-MM-DD
+            months[parseInt(result.observationDate.slice(5, 7)) - 1];
 
           if (!birdData[birdName]) {
             birdData[birdName] = {
@@ -3863,7 +3974,10 @@ async graph(req, res) {
         // Iterate through your data and count occurrences for each month
         groupIdentifier.forEach((item) => {
           const observationDate = new Date(item.observationDate);
-          const month = item.observationDate.slice(3, 5);
+          // OLD: month position in DD-MM-YYYY
+          // const month = item.observationDate.slice(3, 5);
+          // NEW: month position in YYYY-MM-DD
+          const month = item.observationDate.slice(5, 7);
           const year = observationDate.getFullYear();
           const allSpeciesReported = item.allSpeciesReported;
 
@@ -3940,11 +4054,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3957,11 +4074,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -3973,11 +4093,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4134,7 +4257,10 @@ async graph(req, res) {
               localityType: "H",
               category: ["species", "issf", "domestic"],
               observationDate: {
-                  [Op.between]: ['01-06-2023', '31-05-2024']
+                  // OLD: day-first text, which did not compare in date order
+                  // [Op.between]: ['01-06-2023', '31-05-2024']
+                  // NEW: real dates, written YYYY-MM-DD
+                  [Op.between]: ['2023-06-01', '2024-05-31']
               }
           },
           group: ["state", "county"],
@@ -4160,11 +4286,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4177,11 +4306,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4193,11 +4325,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4321,11 +4456,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4338,11 +4476,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4354,11 +4495,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4480,11 +4624,14 @@ async graph(req, res) {
         county && { county },
         locality && { locality },
         Sequelize.where(
-          Sequelize.fn(
-            "TO_DATE",
-            Sequelize.col("observationDate"),
-            "DD-MM-YYYY"
-          ),
+          // OLD: converted the text to a date on every row
+          // Sequelize.fn(
+          //   "TO_DATE",
+          //   Sequelize.col("observationDate"),
+          //   "DD-MM-YYYY"
+          // ),
+          // NEW: the column is already a date
+          Sequelize.col("observationDate"),
           {
             [Op.between]: [start, end],
           }
@@ -4554,7 +4701,10 @@ async graph(req, res) {
               onePercentBiographicPopulation: item.onePercentEstimates,
               uniqueValue: item.uniqueValue,
               samplingEventIdentifier: item.samplingEventIdentifier,
-              observationDate: item.observationDate,
+              // OLD: the value was already DD-MM-YYYY
+              // observationDate: item.observationDate,
+              // NEW: keep sending DD-MM-YYYY, so the screens need no change
+              observationDate: item.observationDate?.split("-").reverse().join("-"),
             };
           }
         }
@@ -4581,11 +4731,14 @@ async graph(req, res) {
         locality: locality,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4598,11 +4751,14 @@ async graph(req, res) {
         county: county,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }
@@ -4615,11 +4771,14 @@ async graph(req, res) {
         state: state,
         [Op.and]: [
           Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
+            // OLD: converted the text to a date on every row
+            // Sequelize.fn(
+            //   "TO_DATE",
+            //   Sequelize.col("observationDate"),
+            //   "DD-MM-YYYY"
+            // ),
+            // NEW: the column is already a date
+            Sequelize.col("observationDate"),
             {
               [Op.between]: [start, end], // Filter by date range
             }

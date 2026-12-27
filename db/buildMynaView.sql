@@ -36,7 +36,10 @@ SELECT
     l."LATITUDE" AS "latitude",
     l."LONGITUDE" AS "longitude",
     st_setsrid(st_makepoint(l."LONGITUDE", l."LATITUDE"), 4326) AS geom, --Optimization possible, client can use geom
-    TO_CHAR(ls."OBSERVATION.DATE", 'DD-MM-YYYY') AS "observationDate", --Optimization possible if client changes to native date
+    -- OLD: stored the date as text
+    -- TO_CHAR(ls."OBSERVATION.DATE", 'DD-MM-YYYY') AS "observationDate", --Optimization possible if client changes to native date
+    -- NEW: store the real date, so the date indexes can be used
+    ls."OBSERVATION.DATE" AS "observationDate",
     ls."SAMPLING.EVENT.IDENTIFIER" AS "samplingEventIdentifier",
     ls."DURATION.MINUTES"::varchar AS "durationMinutes",
     ls."NUMBER.OBSERVERS"::varchar AS "numberObservers",
