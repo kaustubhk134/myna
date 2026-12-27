@@ -121,5 +121,14 @@
     "creatingLayout": "Creating Layout..",
     "completed": "Completed",
     "downloadPdf": "Download Pdf"
+  },
+  "reportStatus": {
+    "progress": "Preparing your report: {{done}} of {{total}} sections ready",
+    "slow": "This area has a lot of observations. Large cities can take several minutes.",
+    "largeArea": "This is a large area, so the report may take several minutes.",
+    "failedTitle": "We could not load all of this report.",
+    "failedHelp": "Part of the data failed to load or took too long. Try again, or choose a smaller area or a shorter date range.",
+    "retry": "Try again",
+    "back": "Back to map"
   }
 }

@@ -29,6 +29,8 @@ import "./style.css";
 import CloseIcon from "@mui/icons-material/Close";
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ReoprtSkeleton from "./ReoprtSkeleton";
+import ReportStatus, { useReportStatus } from "./ReportStatus";
+import { resetReportStatus } from "../../redux/reportStatus";
 import TableForEffortVariables from "./reportcomponents/TableForEffortVariables";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { calculateCentroid, calculateZoom, createTrackMiddlewareForPdfGenerate } from "./helpers/helperFunctions";
@@ -130,6 +132,7 @@ function Report(props) {
   const [showHeatMap, setShowHeatMap] = useState(false);
   const [polygonsCount, setPolygonsCount] = useState(null);
   const [stateName, setStateName] = useState(false);
+  const { failed: failedSections } = useReportStatus();
   const allYearsCount = useSelector((state) => state?.UserReducer?.getAllYearsCount) || {};
   const completeListOfSpeciesGi = useSelector(state => state?.UserReducer?.completeListOfSpeciesGi);
   const [mapZoomOut, setMapZoomOut] = useState(false);
@@ -280,6 +283,7 @@ function Report(props) {
 
     // 3. COMPLETE CLEANUP: Wipe UI elements, buffers, and layers cleanly
     setIsZoomRequired(true);
+    resetReportStatus();
     RESET_ALL_DATA();
     setSelectedCounty("");
     setSelectedLocality("");
@@ -1352,6 +1356,15 @@ function Report(props) {
             }
           </Card>
         </div>
+        <ReportStatus
+          onRetry={props.onRetry}
+          isLargeArea={props.isLargeArea}
+          onBack={() => {
+            resetReportStatus();
+            RESET_ALL_DATA();
+            setShowreport(false);
+          }}
+        />
         {getCountByScientificName?.total !== undefined && completeListOfSpeciesFetchSuccessFully && isBarChartloaded ? (
           <div>
             <div
@@ -1912,7 +1925,7 @@ function Report(props) {
             </div>
           </div>
         ) : (
-          <ReoprtSkeleton />
+          failedSections === 0 && <ReoprtSkeleton />
         )}
       </div>
 

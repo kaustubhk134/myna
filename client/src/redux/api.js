@@ -1,6 +1,9 @@
 import axios from 'axios';
+import { trackReportRequests } from './reportStatus';
 const api = axios.create({
     baseURL: process.env.REACT_APP_BASE_URL
   });
 
-  export default api;
+  trackReportRequests(api);
+
+export default api;

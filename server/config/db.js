@@ -8,6 +8,9 @@ const db = new Sequelize({
   port: (process.env.DB_PORT) || 5432, 
   dialect: "postgres",
   dialectOptions: {
+    // Cancel a query nobody is waiting for any more; kept just under the
+    // browser limit (REPORT_REQUEST_TIMEOUT_MS)
+    statement_timeout: 280000,
     ssl: {
       require: true,
       rejectUnauthorized: false, // This setting is required for SSL connections

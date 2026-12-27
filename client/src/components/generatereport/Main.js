@@ -74,11 +74,31 @@ import dayjs from 'dayjs';
 import { getAreaOfPolygon } from 'geolib';
 import { open, openDbf, openShp, read } from 'shapefile';
 import api from "../../redux/api";
+import { resetReportStatus } from "../../redux/reportStatus";
 import { useRef } from 'react';
 import { useDrawing } from "./contexts/Mapcontext";
 
 
 const drawerWidth = 360;
+// Bounding box beyond which we warn that the report may take a while
+const LARGE_AREA_KM2 = 1500;
+
+const boundingAreaKm2 = (geojson) => {
+  const lngs = [];
+  const lats = [];
+  const visit = (node) => {
+    if (typeof node?.[0] === "number") {
+      lngs.push(node[0]);
+      lats.push(node[1]);
+    } else if (Array.isArray(node)) {
+      node.forEach(visit);
+    }
+  };
+  (geojson?.features || []).forEach((f) => visit(f?.geometry?.coordinates));
+  if (!lngs.length) return 0;
+  const [west, east, south, north] = [Math.min(...lngs), Math.max(...lngs), Math.min(...lats), Math.max(...lats)];
+  return getAreaOfPolygon([[west, south], [east, south], [east, north], [west, north]]) / 1000000;
+};
 const windowWidth = window.innerWidth;
 function Main(props) {
   const { statesList, district, defaultStartDate, dataEndDate } = useGeographyConfig();
@@ -302,6 +322,7 @@ function Main(props) {
       return;
     }
     setReportName(resolvedReportName);
+    resetReportStatus();
     let formData = new FormData();
     formData.append("file", geoJson);
     formData.append("start", value);
@@ -1193,6 +1214,8 @@ function Main(props) {
       {/* <ThemeProvider theme={themeOne}> */}
       {showreport ? (
         <Report
+          onRetry={() => handleSubmit({ preventDefault: () => {} })}
+          isLargeArea={boundingAreaKm2(uploadedgeojson) > LARGE_AREA_KM2}
           bufferArea={bufferArea}
           setBufferArea={setBufferArea}
           bufferData={bufferData}
