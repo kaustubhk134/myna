@@ -30,15 +30,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -52,15 +55,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -74,15 +80,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -96,15 +105,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -118,15 +130,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -140,15 +155,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -162,15 +180,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -184,15 +205,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -206,15 +230,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -228,15 +255,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -252,15 +282,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -276,15 +309,18 @@ const UserController = {
           [Sequelize.Op.and]: Sequelize.where(
             Sequelize.fn(
               "ST_Within",
-              Sequelize.fn(
-                "ST_SetSRID",
-                Sequelize.fn(
-                  "ST_MakePoint",
-                  Sequelize.col("longitude"),
-                  Sequelize.col("latitude")
-                ),
-                4326
-              ),
+              // OLD: built the point from longitude/latitude for each row
+              // Sequelize.fn(
+              //   "ST_SetSRID",
+              //   Sequelize.fn(
+              //     "ST_MakePoint",
+              //     Sequelize.col("longitude"),
+              //     Sequelize.col("latitude")
+              //   ),
+              //   4326
+              // ),
+              // NEW: use the stored, indexed geom column
+              Sequelize.col("geom"),
               Sequelize.fn("ST_GeomFromText", polygonText, 4326)
             ),
             true
@@ -367,15 +403,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -466,15 +505,18 @@ const UserController = {
         [Sequelize.Op.and]: Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -565,15 +607,18 @@ const UserController = {
           [Sequelize.Op.and]: Sequelize.where(
             Sequelize.fn(
               "ST_Within",
-              Sequelize.fn(
-                "ST_SetSRID",
-                Sequelize.fn(
-                  "ST_MakePoint",
-                  Sequelize.col("longitude"),
-                  Sequelize.col("latitude")
-                ),
-                4326
-              ),
+              // OLD: built the point from longitude/latitude for each row
+              // Sequelize.fn(
+              //   "ST_SetSRID",
+              //   Sequelize.fn(
+              //     "ST_MakePoint",
+              //     Sequelize.col("longitude"),
+              //     Sequelize.col("latitude")
+              //   ),
+              //   4326
+              // ),
+              // NEW: use the stored, indexed geom column
+              Sequelize.col("geom"),
               Sequelize.fn("ST_GeomFromText", polygonText, 4326)
             ),
             true
@@ -627,15 +672,18 @@ const UserController = {
             [Sequelize.Op.and]: Sequelize.where(
               Sequelize.fn(
                 "ST_Within",
-                Sequelize.fn(
-                  "ST_SetSRID",
-                  Sequelize.fn(
-                    "ST_MakePoint",
-                    Sequelize.col("longitude"),
-                    Sequelize.col("latitude")
-                  ),
-                  4326
-                ),
+                // OLD: built the point from longitude/latitude for each row
+                // Sequelize.fn(
+                //   "ST_SetSRID",
+                //   Sequelize.fn(
+                //     "ST_MakePoint",
+                //     Sequelize.col("longitude"),
+                //     Sequelize.col("latitude")
+                //   ),
+                //   4326
+                // ),
+                // NEW: use the stored, indexed geom column
+                Sequelize.col("geom"),
                 Sequelize.fn("ST_GeomFromText", polygonText, 4326)
               ),
               true

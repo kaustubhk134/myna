@@ -58,6 +58,15 @@ async function getMonthlyData(birds, scientificName, frequency, getMonth) {
   return monthlyData;
 }
 
+// Distinct species matching a condition, so that one query can return many counts.
+// Conditions must be fixed text, never request input: they are inserted as raw SQL.
+const countSpeciesWhere = (condition, alias) => [
+  Sequelize.literal(`COUNT(DISTINCT "eBirdScientificName") FILTER (WHERE ${condition})`),
+  alias,
+];
+const SPECIES_CATEGORIES = `"category" IN ('species', 'issf', 'domestic')`;
+const NAME_WITHOUT_DIGITS = `regexp_replace("eBirdScientificName", '\\d+', '', 'g') = "eBirdScientificName"`;
+
 const UserController = {
   async count1(req, res) {
     const filePath = req.file.buffer;
@@ -79,15 +88,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -113,38 +125,53 @@ const UserController = {
       const counts = {};
       const obj = {};
 
-      const count = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          category: ["species", "issf", "domestic"],
-          eBirdScientificName: {
-            [Op.not]: null,
-          },
-          [Sequelize.Op.and]: arr1,
-        },
+      // OLD: one query per count (the species total was never used in the response)
+      // const count = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     category: ["species", "issf", "domestic"],
+      //     eBirdScientificName: {
+      //       [Op.not]: null,
+      //     },
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      // for (const category of categories) {
+      //   const count = await Kinnaur.count({
+      //     distinct: true,
+      //     col: "eBirdScientificName",
+      //     where: {
+      //       iucnCategory: category,
+      //       [Sequelize.Op.and]: arr1,
+      //       eBirdScientificName: Sequelize.where(
+      //         Sequelize.fn(
+      //           "regexp_replace",
+      //           Sequelize.col("eBirdScientificName"),
+      //           "\\d+",
+      //           "",
+      //           "g"
+      //         ),
+      //         "=",
+      //         Sequelize.col("eBirdScientificName")
+      //       ),
+      //     },
+      //   });
+      //   counts[category] = count;
+      // }
+      // NEW: one query returns every count
+      const [row] = await Kinnaur.findAll({
+        attributes: categories.map((category) =>
+          countSpeciesWhere(
+            `"iucnCategory" = '${category}' AND ${NAME_WITHOUT_DIGITS}`,
+            category
+          )
+        ),
+        where: { [Op.and]: arr1 },
+        raw: true,
       });
       for (const category of categories) {
-        const count = await Kinnaur.count({
-          distinct: true,
-          col: "eBirdScientificName",
-          where: {
-            iucnCategory: category,
-            [Sequelize.Op.and]: arr1,
-            eBirdScientificName: Sequelize.where(
-              Sequelize.fn(
-                "regexp_replace",
-                Sequelize.col("eBirdScientificName"),
-                "\\d+",
-                "",
-                "g"
-              ),
-              "=",
-              Sequelize.col("eBirdScientificName")
-            ),
-          },
-        });
-        counts[category] = count;
+        counts[category] = Number(row[category]);
       }
       obj["iucnRedListCategoriesCount"] = counts;
       res.json(obj);
@@ -172,15 +199,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -203,58 +233,78 @@ const UserController = {
       }
       const counts = {};
       const obj = {};
-      const citesAppendixI = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          citesAppendix: "Appendix I",
-          [Sequelize.Op.and]: arr1,
-        },
+      // OLD: one query per count
+      // const citesAppendixI = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     citesAppendix: "Appendix I",
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      //
+      // const citesAppendixII = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     citesAppendix: "Appendix II",
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      //
+      // const cmsAppendixI = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     cmsAppendix: "Appendix I",
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      //
+      // const cmsAppendixII = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     cmsAppendix: "Appendix II",
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      // const highConcern = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     soibConcernStatus: "High",
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      //
+      // const moderateConcern = await Kinnaur.count({
+      //   distinct: true,
+      //   col: "eBirdScientificName",
+      //   where: {
+      //     soibConcernStatus: "Moderate",
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      // });
+      // NEW: one query returns every count
+      const [row] = await Kinnaur.findAll({
+        attributes: [
+          countSpeciesWhere(`"citesAppendix" = 'Appendix I'`, "citesAppendixI"),
+          countSpeciesWhere(`"citesAppendix" = 'Appendix II'`, "citesAppendixII"),
+          countSpeciesWhere(`"cmsAppendix" = 'Appendix I'`, "cmsAppendixI"),
+          countSpeciesWhere(`"cmsAppendix" = 'Appendix II'`, "cmsAppendixII"),
+          countSpeciesWhere(`"soibConcernStatus" = 'High'`, "highConcern"),
+          countSpeciesWhere(`"soibConcernStatus" = 'Moderate'`, "moderateConcern"),
+        ],
+        where: { [Op.and]: arr1 },
+        raw: true,
       });
-
-      const citesAppendixII = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          citesAppendix: "Appendix II",
-          [Sequelize.Op.and]: arr1,
-        },
-      });
-
-      const cmsAppendixI = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          cmsAppendix: "Appendix I",
-          [Sequelize.Op.and]: arr1,
-        },
-      });
-
-      const cmsAppendixII = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          cmsAppendix: "Appendix II",
-          [Sequelize.Op.and]: arr1,
-        },
-      });
-      const highConcern = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          soibConcernStatus: "High",
-          [Sequelize.Op.and]: arr1,
-        },
-      });
-
-      const moderateConcern = await Kinnaur.count({
-        distinct: true,
-        col: "eBirdScientificName",
-        where: {
-          soibConcernStatus: "Moderate",
-          [Sequelize.Op.and]: arr1,
-        },
-      });
+      const citesAppendixI = Number(row.citesAppendixI);
+      const citesAppendixII = Number(row.citesAppendixII);
+      const cmsAppendixI = Number(row.cmsAppendixI);
+      const cmsAppendixII = Number(row.cmsAppendixII);
+      const highConcern = Number(row.highConcern);
+      const moderateConcern = Number(row.moderateConcern);
 
       const cms1 = {};
       const cms2 = {};
@@ -308,15 +358,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -339,97 +392,125 @@ const UserController = {
         );
       }
 
-      // Perform queries sequentially and build the response
-      const [total, migrate, soib, scheduleI, indiaEndemic, iucnCounts] = await Promise.all([
-        // Total count of distinct eBirdScientificName
-        Kinnaur.count({
-          distinct: true,
-          col: "eBirdScientificName",
-          where: {
-            category: ["species", "issf", "domestic"],
-            [Sequelize.Op.and]: arr1,
-          },
-        }),
-
-        // Count of migratory species excluding Resident and Uncertain
-        Kinnaur.count({
-          distinct: true,
-          col: "eBirdScientificName",
-          where: {
-            migratoryStatusWithinIndia: {
-              [Op.notRegexp]: "(Resident|Uncertain)",
-            },
-            category: ["species", "issf", "domestic"],
-            eBirdScientificName: {
-              [Op.not]: null,
-            },
-            [Sequelize.Op.and]: arr1,
-          },
-        }),
-
-        // Count of species with soibConcernStatus as 'High'
-        Kinnaur.count({
-          distinct: true,
-          col: "eBirdScientificName",
-          where: {
-            soibConcernStatus: "High",
-            [Sequelize.Op.and]: arr1,
-            category: ["species", "issf", "domestic"],
-            eBirdScientificName: {
-              [Op.not]: null,
-            },
-          },
-        }),
-
-        // Count of species listed in Schedule-I
-        Kinnaur.count({
-          distinct: true,
-          col: "eBirdScientificName",
-          where: {
-            wpaSchedule: "Schedule-I",
-            [Sequelize.Op.and]: arr1,
-          },
-        }),
-
-        // Count of species endemic to India
-        Kinnaur.count({
-          distinct: true,
-          col: "eBirdScientificName",
-          where: {
-            indiaEndemic: "Yes",
-            [Sequelize.Op.and]: arr1,
-            category: ["species", "issf", "domestic"],
-            eBirdScientificName: {
-              [Op.not]: null,
-            },
-          },
-        }),
-
-        // Count of species based on IUCN categories
-        Promise.all(
-          categories.map((category) =>
-            Kinnaur.count({
-              distinct: true,
-              col: "eBirdScientificName",
-              where: {
-                iucnCategory: category,
-                [Sequelize.Op.and]: arr1,
-                eBirdScientificName: Sequelize.where(
-                  Sequelize.fn(
-                    "regexp_replace",
-                    Sequelize.col("eBirdScientificName"),
-                    "\\d+",
-                    "",
-                    "g"
-                  ),
-                  "=",
-                  Sequelize.col("eBirdScientificName")
-                ),
-              },
-            })
-          )
-        ),
-      ]);
+      // OLD: one query per count, run in parallel
+      // // Perform queries sequentially and build the response
+      // const [total, migrate, soib, scheduleI, indiaEndemic, iucnCounts] = await Promise.all([
+      //   // Total count of distinct eBirdScientificName
+      //   Kinnaur.count({
+      //     distinct: true,
+      //     col: "eBirdScientificName",
+      //     where: {
+      //       category: ["species", "issf", "domestic"],
+      //       [Sequelize.Op.and]: arr1,
+      //     },
+      //   }),
+      //
+      //   // Count of migratory species excluding Resident and Uncertain
+      //   Kinnaur.count({
+      //     distinct: true,
+      //     col: "eBirdScientificName",
+      //     where: {
+      //       migratoryStatusWithinIndia: {
+      //         [Op.notRegexp]: "(Resident|Uncertain)",
+      //       },
+      //       category: ["species", "issf", "domestic"],
+      //       eBirdScientificName: {
+      //         [Op.not]: null,
+      //       },
+      //       [Sequelize.Op.and]: arr1,
+      //     },
+      //   }),
+      //
+      //   // Count of species with soibConcernStatus as 'High'
+      //   Kinnaur.count({
+      //     distinct: true,
+      //     col: "eBirdScientificName",
+      //     where: {
+      //       soibConcernStatus: "High",
+      //       [Sequelize.Op.and]: arr1,
+      //       category: ["species", "issf", "domestic"],
+      //       eBirdScientificName: {
+      //         [Op.not]: null,
+      //       },
+      //     },
+      //   }),
+      //
+      //   // Count of species listed in Schedule-I
+      //   Kinnaur.count({
+      //     distinct: true,
+      //     col: "eBirdScientificName",
+      //     where: {
+      //       wpaSchedule: "Schedule-I",
+      //       [Sequelize.Op.and]: arr1,
+      //     },
+      //   }),
+      //
+      //   // Count of species endemic to India
+      //   Kinnaur.count({
+      //     distinct: true,
+      //     col: "eBirdScientificName",
+      //     where: {
+      //       indiaEndemic: "Yes",
+      //       [Sequelize.Op.and]: arr1,
+      //       category: ["species", "issf", "domestic"],
+      //       eBirdScientificName: {
+      //         [Op.not]: null,
+      //       },
+      //     },
+      //   }),
+      //
+      //   // Count of species based on IUCN categories
+      //   Promise.all(
+      //     categories.map((category) =>
+      //       Kinnaur.count({
+      //         distinct: true,
+      //         col: "eBirdScientificName",
+      //         where: {
+      //           iucnCategory: category,
+      //           [Sequelize.Op.and]: arr1,
+      //           eBirdScientificName: Sequelize.where(
+      //             Sequelize.fn(
+      //               "regexp_replace",
+      //               Sequelize.col("eBirdScientificName"),
+      //               "\\d+",
+      //               "",
+      //               "g"
+      //             ),
+      //             "=",
+      //             Sequelize.col("eBirdScientificName")
+      //           ),
+      //         },
+      //       })
+      //     )
+      //   ),
+      // ]);
+      // NEW: one query returns every count
+      const [row] = await Kinnaur.findAll({
+        attributes: [
+          countSpeciesWhere(SPECIES_CATEGORIES, "total"),
+          countSpeciesWhere(
+            `"migratoryStatusWithinIndia" !~ '(Resident|Uncertain)' AND ${SPECIES_CATEGORIES}`,
+            "migrate"
+          ),
+          countSpeciesWhere(`"soibConcernStatus" = 'High' AND ${SPECIES_CATEGORIES}`, "soib"),
+          countSpeciesWhere(`"wpaSchedule" = 'Schedule-I'`, "scheduleI"),
+          countSpeciesWhere(`"indiaEndemic" = 'Yes' AND ${SPECIES_CATEGORIES}`, "indiaEndemic"),
+          ...categories.map((category) =>
+            countSpeciesWhere(
+              `"iucnCategory" = '${category}' AND ${NAME_WITHOUT_DIGITS}`,
+              category
+            )
+          ),
+        ],
+        where: { [Op.and]: arr1 },
+        raw: true,
+      });
+      const total = Number(row.total);
+      const migrate = Number(row.migrate);
+      const soib = Number(row.soib);
+      const scheduleI = Number(row.scheduleI);
+      const indiaEndemic = Number(row.indiaEndemic);
+      const iucnCounts = categories.map((category) => Number(row[category]));
 
       // Sum of counts for IUCN categories
       const iucnRedList =
@@ -602,11 +683,14 @@ const UserController = {
             Sequelize.where(
               Sequelize.fn(
                 "ST_Within",
-                Sequelize.fn(
-                  "ST_SetSRID",
-                  Sequelize.fn("ST_MakePoint", Sequelize.col("longitude"), Sequelize.col("latitude")),
-                  4326
-                ),
+                // OLD: built the point from longitude/latitude for each row
+                // Sequelize.fn(
+                //   "ST_SetSRID",
+                //   Sequelize.fn("ST_MakePoint", Sequelize.col("longitude"), Sequelize.col("latitude")),
+                //   4326
+                // ),
+                // NEW: use the stored, indexed geom column
+                Sequelize.col("geom"),
                 Sequelize.fn("ST_GeomFromText", polygonText, 4326)
               ),
               true
@@ -673,15 +757,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -952,15 +1039,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -1230,15 +1320,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -1490,15 +1583,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -1684,15 +1780,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -1987,15 +2086,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -2077,15 +2179,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -2152,15 +2257,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -2220,15 +2328,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
@@ -2339,15 +2450,18 @@ const UserController = {
         Sequelize.where(
           Sequelize.fn(
             "ST_Within",
-            Sequelize.fn(
-              "ST_SetSRID",
-              Sequelize.fn(
-                "ST_MakePoint",
-                Sequelize.col("longitude"),
-                Sequelize.col("latitude")
-              ),
-              4326
-            ),
+            // OLD: built the point from longitude/latitude for each row
+            // Sequelize.fn(
+            //   "ST_SetSRID",
+            //   Sequelize.fn(
+            //     "ST_MakePoint",
+            //     Sequelize.col("longitude"),
+            //     Sequelize.col("latitude")
+            //   ),
+            //   4326
+            // ),
+            // NEW: use the stored, indexed geom column
+            Sequelize.col("geom"),
             Sequelize.fn("ST_GeomFromText", polygonText, 4326)
           ),
           true
