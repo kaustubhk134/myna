@@ -63,7 +63,7 @@ import "./style.css";
 import InstructionModal from "./InstructionModal";
 import { Link } from "react-router-dom";
 import { CloseOutlined } from "@mui/icons-material";
-import { district, statesList } from "./staticLists/staticLists";
+import { useGeographyConfig } from "../../context/GeographyConfigContext";
 import {
   createTrack,
   buildDefaultReportName,
@@ -81,6 +81,7 @@ import { useDrawing } from "./contexts/Mapcontext";
 const drawerWidth = 360;
 const windowWidth = window.innerWidth;
 function Main(props) {
+  const { statesList, district, defaultStartDate, dataEndDate } = useGeographyConfig();
   const { t, i18n } = useTranslation();
   const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const {
@@ -139,8 +140,8 @@ function Main(props) {
   const [districtList, setDistrictList] = useState([]);
   const [localitiesList, setLocalitiesList] = useState([]);
   const [editedData, setEditedData] = useState(null);
-  const [value, setValue] = useState("1900-01-01");
-  const [value2, setValue2] = useState(dayjs(process.env.REACT_APP_END_DATE || '2026-03-31'));
+  const [value, setValue] = useState(defaultStartDate);
+  const [value2, setValue2] = useState(dayjs(dataEndDate));
   const [showdate, setShowdate] = useState(true);
   const [area, setArea] = useState(null)
   const [boundary, setBoundary] = useState(null);
@@ -192,13 +193,12 @@ function Main(props) {
     const district = districtList.find(
       (item) => item.district === e.target.value
     );
-    const localities = district.localities;
-    setLocalitiesList(localities);
+    setLocalitiesList(district.localities);
     setSelectedCounty(e.target.value);
     setReportNameTouched(false);
   };
 
-  const handleLocalitySelect = async (e) => {
+  const handleLocalitySelect = (e) => {
     const locality = e.target.value;
     setMediumForReport("localityR")
     setSelectedLocality(locality);
@@ -209,28 +209,15 @@ function Main(props) {
       return;
     }
 
-    try {
-      const response = await api.get("users/locality_coords", {
-        params: {
-          state: selectedState,
-          county: selectedCounty,
-          locality,
-        },
-      });
-      const { latitude, longitude, localityId } = response.data || {};
-      if (latitude == null || longitude == null) {
-        return;
-      }
-      setLocalityPin({
-        lat: Number(latitude),
-        lng: Number(longitude),
-        name: locality,
-        localityId,
-      });
-    } catch (error) {
-      console.error("Error fetching locality coordinates:", error);
-      setLocalityPin(null);
+    const match = localitiesList.find((item) => item.name === locality);
+    if (match?.lat == null || match?.lon == null) {
+      return;
     }
+    setLocalityPin({
+      lat: Number(match.lat),
+      lng: Number(match.lon),
+      name: locality,
+    });
   };
   const sortAlphabetically = (array, origin) => {
     try {
@@ -243,6 +230,9 @@ function Main(props) {
       return array;
     }
   };
+
+  // The JSON can list one name twice in a district; show it once
+  const localityNames = [...new Set(localitiesList.map((item) => item.name))];
 
   const hiddenGeojsonInput = React.useRef();
   const hiddenShapefileInput = React.useRef();
@@ -890,7 +880,7 @@ function Main(props) {
                     value={selectedLocality}
                   >
                     {localitiesList?.length > 0
-                      ? sortAlphabetically(localitiesList).map((item, i) => {
+                      ? sortAlphabetically(localityNames).map((item, i) => {
                         return (
                           <MenuItem key={i} value={item}>
                             {displayLocality(item, activeLang)}
