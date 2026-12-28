@@ -1,5 +1,6 @@
 const { stat } = require("fs");
 const Kinnaur = require("../models/birdsData");
+const { latestSightings, mostCommon } = require("../helper/speciesSummary");
 const Sequelize = require("sequelize");
 const { count } = require("console");
 const { Op, fn, col, literal } = require("sequelize");
@@ -1082,26 +1083,32 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier", 
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
-                Sequelize.literal(`
-                  CASE
-                    WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                    THEN "samplingEventIdentifier"
-                    ELSE "groupIdentifier"
-                  END
-                `)
+                // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+                // Sequelize.literal(`
+                //   CASE
+                //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+                //     THEN "samplingEventIdentifier"
+                //     ELSE "groupIdentifier"
+                //   END
+                // `)
+                // NEW: use the column directly
+                Sequelize.col("groupIdentifier")
               ),
               "uniqueGroupCount",
             ],
@@ -1116,13 +1123,16 @@ async graph(req, res) {
           ],
           where: obj1,
           group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //     THEN "samplingEventIdentifier"
+            //     ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "soibConcernStatus",
             "allSpeciesReported"
           ],
@@ -1145,16 +1155,19 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier",
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
@@ -1180,13 +1193,16 @@ async graph(req, res) {
           group: [
             "indiaChecklistScientificName",
             "indiaChecklistCommonName",
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "soibConcernStatus",
             "uniqueValue",
             "samplingEventIdentifier",
@@ -1209,11 +1225,18 @@ async graph(req, res) {
         }
         
         // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
-        groupIdentifier.forEach((result) => {
-          if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // groupIdentifier.forEach((result) => {
+        //   if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
+        //     arr.push(result.groupIdentifier);
+        //   }
+        // });
+        // NEW: a Set finds duplicates instantly
+        new Set(
+          groupIdentifier
+            .filter((r) => r.allSpeciesReported == "1")
+            .map((r) => r.groupIdentifier)
+        ).forEach((id) => arr.push(id));
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
@@ -1313,224 +1336,261 @@ async graph(req, res) {
         res.send(sortedArray);
 
       } else if (state && county) {
-        const groupIdentifier = await Kinnaur.findAll({
-          attributes: [
-            "soibConcernStatus",
-            "allSpeciesReported",
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
-            [
-              Sequelize.fn(
-                "COUNT",
-                Sequelize.literal(`
-                  CASE
-                    WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                    THEN "samplingEventIdentifier"
-                    ELSE "groupIdentifier"
-                  END
-                `)
-              ),
-              "uniqueGroupCount",
-            ],
-          ],
-          where: obj1,
-          group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
-            "soibConcernStatus",
-            "allSpeciesReported",
-          ],
-          raw: true,
-        });
+        // OLD: fetched every list and sighting, then counted them here
+        // const groupIdentifier = await Kinnaur.findAll({
+        //   attributes: [
+        //     "soibConcernStatus",
+        //     "allSpeciesReported",
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier", 
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     [
+        //       Sequelize.fn(
+        //         "COUNT",
+        //         // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //         // Sequelize.literal(`
+        //         //   CASE
+        //         //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //         //     THEN "samplingEventIdentifier"
+        //         //     ELSE "groupIdentifier"
+        //         //   END
+        //         // `)
+        //         // NEW: use the column directly
+        //         Sequelize.col("groupIdentifier")
+        //       ),
+        //       "uniqueGroupCount",
+        //     ],
+        //   ],
+        //   where: obj1,
+        //   group: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //     THEN "samplingEventIdentifier"
+        //     //     ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "soibConcernStatus",
+        //     "allSpeciesReported",
+        //   ],
+        //   raw: true,
+        // });
         
-        const results = await Kinnaur.findAll({
-          attributes: [
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
-            "samplingEventIdentifier",
-            "iucnCategory",
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            "observationDate",
-            "allSpeciesReported",
-            "uniqueValue",
-            "soibConcernStatus",
-            [
-              Sequelize.fn(
-                "STRING_AGG",
-                Sequelize.col("samplingEventIdentifier"),
-                ', '
-              ),
-              "samplingEventIdentifiers",
-            ],
-          ],
-          where: {
-            iucnCategory: {
-              [Sequelize.Op.in]: [
-                "Vulnerable",
-                "Critically Endangered",
-                "Near Threatened",
-                "Endangered",
-                "Least Concern",
-              ],
-            },
-            ...obj1,
-            soibConcernStatus: "High",
-          },
-          group: [
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
-            "samplingEventIdentifier",
-            "iucnCategory",
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            "allSpeciesReported",
-            "uniqueValue",
-            "observationDate",
-            "soibConcernStatus"
-          ],
-          raw: true,
-        });
-        const scientificNameCounts = {};
-        const maxObservationMap = new Map();
-        const latestObservationsMap = new Map();
-        const uniqueMap = new Map();
-        const arr = [];
-        function formatDate(date) {
-          const day = date.getDate().toString().padStart(2, '0');
-          const month = (date.getMonth() + 1).toString().padStart(2, '0');
-          const year = date.getFullYear();
-          return `${day}-${month}-${year}`;
-        }
+        // const results = await Kinnaur.findAll({
+        //   attributes: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier",
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "samplingEventIdentifier",
+        //     "iucnCategory",
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     "observationDate",
+        //     "allSpeciesReported",
+        //     "uniqueValue",
+        //     "soibConcernStatus",
+        //     [
+        //       Sequelize.fn(
+        //         "STRING_AGG",
+        //         Sequelize.col("samplingEventIdentifier"),
+        //         ', '
+        //       ),
+        //       "samplingEventIdentifiers",
+        //     ],
+        //   ],
+        //   where: {
+        //     iucnCategory: {
+        //       [Sequelize.Op.in]: [
+        //         "Vulnerable",
+        //         "Critically Endangered",
+        //         "Near Threatened",
+        //         "Endangered",
+        //         "Least Concern",
+        //       ],
+        //     },
+        //     ...obj1,
+        //     soibConcernStatus: "High",
+        //   },
+        //   group: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "samplingEventIdentifier",
+        //     "iucnCategory",
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     "allSpeciesReported",
+        //     "uniqueValue",
+        //     "observationDate",
+        //     "soibConcernStatus"
+        //   ],
+        //   raw: true,
+        // });
+        // const scientificNameCounts = {};
+        // const maxObservationMap = new Map();
+        // const latestObservationsMap = new Map();
+        // const uniqueMap = new Map();
+        // const arr = [];
+        // function formatDate(date) {
+        //   const day = date.getDate().toString().padStart(2, '0');
+        //   const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        //   const year = date.getFullYear();
+        //   return `${day}-${month}-${year}`;
+        // }
         
-        // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
-        groupIdentifier.forEach((result) => {
-          if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
+        // // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // // groupIdentifier.forEach((result) => {
+        // //   if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
+        // //     arr.push(result.groupIdentifier);
+        // //   }
+        // // });
+        // // NEW: a Set finds duplicates instantly
+        // new Set(
+        //   groupIdentifier
+        //     .filter((r) => r.allSpeciesReported == "1")
+        //     .map((r) => r.groupIdentifier)
+        // ).forEach((id) => arr.push(id));
         
-        // Helper function to convert date strings to Date objects
-        function convertDateString(dateStr) {
-          // OLD: the database returned DD-MM-YYYY
-          // const [day, month, year] = dateStr.split("-");
-          // return new Date(`${year}-${month}-${day}`);
-          // NEW: the database returns YYYY-MM-DD
-          return new Date(dateStr);
-        }
+        // // Helper function to convert date strings to Date objects
+        // function convertDateString(dateStr) {
+        //   const [day, month, year] = dateStr.split("-");
+        //   return new Date(`${year}-${month}-${day}`);
+        // }
         
-        // First pass: Find the maximum observation date for each scientific name
-        results.forEach((entry) => {
-          const currentDate = convertDateString(entry.observationDate);
-          const scientificName = entry.indiaChecklistScientificName;
+        // // First pass: Find the maximum observation date for each scientific name
+        // results.forEach((entry) => {
+        //   const currentDate = convertDateString(entry.observationDate);
+        //   const scientificName = entry.indiaChecklistScientificName;
         
-          if (!maxObservationMap.has(scientificName) || currentDate > maxObservationMap.get(scientificName).date) {
-            maxObservationMap.set(scientificName, {
-              date: currentDate,
-              samplingEventIdentifier: entry.samplingEventIdentifier,
-              entry: { ...entry, date: currentDate },
-            });
-          }
-        });
+        //   if (!maxObservationMap.has(scientificName) || currentDate > maxObservationMap.get(scientificName).date) {
+        //     maxObservationMap.set(scientificName, {
+        //       date: currentDate,
+        //       samplingEventIdentifier: entry.samplingEventIdentifier,
+        //       entry: { ...entry, date: currentDate },
+        //     });
+        //   }
+        // });
         
-        // Second pass: Process entries and populate uniqueMap
-        results.forEach((entry) => {
-          const currentDate = convertDateString(entry.observationDate);
-          const key = `${entry.groupIdentifier}-${entry.indiaChecklistScientificName}`;
+        // // Second pass: Process entries and populate uniqueMap
+        // results.forEach((entry) => {
+        //   const currentDate = convertDateString(entry.observationDate);
+        //   const key = `${entry.groupIdentifier}-${entry.indiaChecklistScientificName}`;
         
-          if (
-            !latestObservationsMap.has(key) ||
-            (latestObservationsMap.has(key) && currentDate > latestObservationsMap.get(key).date)
-          ) {
-            latestObservationsMap.set(key, {
-              date: currentDate,
-              entry: { ...entry, date: currentDate },
-            });
-          }
-        });
+        //   if (
+        //     !latestObservationsMap.has(key) ||
+        //     (latestObservationsMap.has(key) && currentDate > latestObservationsMap.get(key).date)
+        //   ) {
+        //     latestObservationsMap.set(key, {
+        //       date: currentDate,
+        //       entry: { ...entry, date: currentDate },
+        //     });
+        //   }
+        // });
         
-        // Filter the array to keep only entries with the latest observation date and allSpeciesReported equal to 1
-        const filteredData = Array.from(latestObservationsMap.values()).map((obj) => obj.entry);
+        // // Filter the array to keep only entries with the latest observation date and allSpeciesReported equal to 1
+        // const filteredData = Array.from(latestObservationsMap.values()).map((obj) => obj.entry);
         
-        filteredData.forEach((result) => {
-          const birdScientificName = result.indiaChecklistScientificName;
+        // filteredData.forEach((result) => {
+        //   const birdScientificName = result.indiaChecklistScientificName;
         
-          // Count the scientific name only if allSpeciesReported is 1
-          if (result.allSpeciesReported == "1") {
-            if (scientificNameCounts.hasOwnProperty(birdScientificName)) {
-              scientificNameCounts[birdScientificName]++;
-            } else {
-              scientificNameCounts[birdScientificName] = 1;
-            }
-          }
+        //   // Count the scientific name only if allSpeciesReported is 1
+        //   if (result.allSpeciesReported == "1") {
+        //     if (scientificNameCounts.hasOwnProperty(birdScientificName)) {
+        //       scientificNameCounts[birdScientificName]++;
+        //     } else {
+        //       scientificNameCounts[birdScientificName] = 1;
+        //     }
+        //   }
         
-          // Add the entry to uniqueMap
-          const key = result.uniqueValue;
-          if (!uniqueMap.has(key)) {
-            const latestObservationDate = maxObservationMap.get(birdScientificName).date;
-            uniqueMap.set(key, { ...result, latestObservationDate });
-          }
-        });
+        //   // Add the entry to uniqueMap
+        //   const key = result.uniqueValue;
+        //   if (!uniqueMap.has(key)) {
+        //     const latestObservationDate = maxObservationMap.get(birdScientificName).date;
+        //     uniqueMap.set(key, { ...result, latestObservationDate });
+        //   }
+        // });
         
-        // Prepare the output array
-        const uniqueArray = Array.from(uniqueMap.values());
-        const newArray = uniqueArray.map((ele) => {
-          const bird = ele.indiaChecklistScientificName;
-          const latestObservationDate = formatDate(maxObservationMap.get(bird).date);
-          const samplingEventIdentifier = maxObservationMap.get(bird).samplingEventIdentifier;
+        // // Prepare the output array
+        // const uniqueArray = Array.from(uniqueMap.values());
+        // const newArray = uniqueArray.map((ele) => {
+        //   const bird = ele.indiaChecklistScientificName;
+        //   const latestObservationDate = formatDate(maxObservationMap.get(bird).date);
+        //   const samplingEventIdentifier = maxObservationMap.get(bird).samplingEventIdentifier;
 
         
-          return {
-            // region: ele.iucnCategory,
-            indiaChecklistScientificName: ele.indiaChecklistScientificName,
-            indiaChecklistCommonName: ele.indiaChecklistCommonName,
-            uniqueValue: ele.uniqueValue,
-            percentage: isNaN(Math.round((scientificNameCounts[bird] / arr.length) * 100))
-              ? "0%"
-              : Math.round((scientificNameCounts[bird] / arr.length) * 100) + "%",
-            samplingEventIdentifier: samplingEventIdentifier,
-            observationDate: latestObservationDate,
-          };
-        });
-        const sortedArray = newArray.sort((a, b) => {
-          const uniqueValueA = parseInt(a.uniqueValue, 10);
-          const uniqueValueB = parseInt(b.uniqueValue, 10);
+        //   return {
+        //     // region: ele.iucnCategory,
+        //     indiaChecklistScientificName: ele.indiaChecklistScientificName,
+        //     indiaChecklistCommonName: ele.indiaChecklistCommonName,
+        //     uniqueValue: ele.uniqueValue,
+        //     percentage: isNaN(Math.round((scientificNameCounts[bird] / arr.length) * 100))
+        //       ? "0%"
+        //       : Math.round((scientificNameCounts[bird] / arr.length) * 100) + "%",
+        //     samplingEventIdentifier: samplingEventIdentifier,
+        //     observationDate: latestObservationDate,
+        //   };
+        // });
+        // const sortedArray = newArray.sort((a, b) => {
+        //   const uniqueValueA = parseInt(a.uniqueValue, 10);
+        //   const uniqueValueB = parseInt(b.uniqueValue, 10);
 
-          if (uniqueValueA < uniqueValueB) {
-            return -1;
-          }
-          if (uniqueValueA > uniqueValueB) {
-            return 1;
-          }
-          return 0;
-        });
+        //   if (uniqueValueA < uniqueValueB) {
+        //     return -1;
+        //   }
+        //   if (uniqueValueA > uniqueValueB) {
+        //     return 1;
+        //   }
+        //   return 0;
+        // });
 
+        // res.send(sortedArray);
+        // NEW: the database counts and returns one row per species (helper/speciesSummary.js)
+        const species = await latestSightings(
+          obj1,
+          { iucnCategory: { [Sequelize.Op.in]: ["Vulnerable", "Critically Endangered", "Near Threatened", "Endangered", "Least Concern"] }, ...obj1, soibConcernStatus: "High" },
+          "iucnCategory"
+        );
+        const sortedArray = species
+          .map((s) => ({
+            indiaChecklistScientificName: s.indiaChecklistScientificName,
+            indiaChecklistCommonName: s.indiaChecklistCommonName,
+            uniqueValue: s.uniqueValue,
+            percentage: s.percentage,
+            samplingEventIdentifier: s.samplingEventIdentifier,
+            observationDate: s.observationDate,
+          }))
+          .sort((a, b) => parseInt(a.uniqueValue, 10) - parseInt(b.uniqueValue, 10));
         res.send(sortedArray);
       } 
     } catch (err) {
@@ -1640,26 +1700,32 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier", 
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
-                Sequelize.literal(`
-                  CASE
-                    WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                    THEN "samplingEventIdentifier"
-                    ELSE "groupIdentifier"
-                  END
-                `)
+                // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+                // Sequelize.literal(`
+                //   CASE
+                //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+                //     THEN "samplingEventIdentifier"
+                //     ELSE "groupIdentifier"
+                //   END
+                // `)
+                // NEW: use the column directly
+                Sequelize.col("groupIdentifier")
               ),
               "uniqueGroupCount",
             ],
@@ -1673,13 +1739,16 @@ async graph(req, res) {
           ],
           where: obj1,
           group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //     THEN "samplingEventIdentifier"
+            //     ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "allSpeciesReported",
             "soibConcernStatus",
           ],
@@ -1703,16 +1772,19 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier",
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
@@ -1736,13 +1808,16 @@ async graph(req, res) {
             "iucnCategory",
             "indiaChecklistScientificName",
             "indiaChecklistCommonName",
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "allSpeciesReported",
             "uniqueValue",
             "samplingEventIdentifier",
@@ -1763,11 +1838,14 @@ async graph(req, res) {
         }
         
         // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
-        groupIdentifier.forEach((result) => {
-          if (!arr.includes(result.groupIdentifier)) {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // groupIdentifier.forEach((result) => {
+        //   if (!arr.includes(result.groupIdentifier)) {
+        //     arr.push(result.groupIdentifier);
+        //   }
+        // });
+        // NEW: a Set finds duplicates instantly
+        new Set(groupIdentifier.map((r) => r.groupIdentifier)).forEach((id) => arr.push(id));
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
@@ -1869,216 +1947,256 @@ async graph(req, res) {
         res.send(sortedArray);
 
 }   else if (state && county) {
-        const groupIdentifier = await Kinnaur.findAll({
-          attributes: [
-              "allSpeciesReported",
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
-            [
-              Sequelize.fn(
-                "COUNT",
-                Sequelize.literal(`
-                  CASE
-                    WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                    THEN "samplingEventIdentifier"
-                    ELSE "groupIdentifier"
-                  END
-                `)
-              ),
-              "uniqueGroupCount",
-            ],
-          ],
-          where: obj1,
-          group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
-            "allSpeciesReported",
-          ],
-          raw: true,
-        });
+        // OLD: fetched every list and sighting, then counted them here
+        // const groupIdentifier = await Kinnaur.findAll({
+        //   attributes: [
+        //       "allSpeciesReported",
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier", 
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     [
+        //       Sequelize.fn(
+        //         "COUNT",
+        //         // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //         // Sequelize.literal(`
+        //         //   CASE
+        //         //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //         //     THEN "samplingEventIdentifier"
+        //         //     ELSE "groupIdentifier"
+        //         //   END
+        //         // `)
+        //         // NEW: use the column directly
+        //         Sequelize.col("groupIdentifier")
+        //       ),
+        //       "uniqueGroupCount",
+        //     ],
+        //   ],
+        //   where: obj1,
+        //   group: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //     THEN "samplingEventIdentifier"
+        //     //     ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "allSpeciesReported",
+        //   ],
+        //   raw: true,
+        // });
         
-        const results = await Kinnaur.findAll({
-          attributes: [
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
-            "samplingEventIdentifier",
-            "iucnCategory",
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            "observationDate",
-            "allSpeciesReported",
-            "uniqueValue",
-            [
-              Sequelize.fn(
-                "STRING_AGG",
-                Sequelize.col("samplingEventIdentifier"),
-                ', '
-              ),
-              "samplingEventIdentifiers",
-            ],
-          ],
-          where: {
-            iucnCategory: {
-              [Sequelize.Op.in]: [
-                "Critically Endangered",
-                "Vulnerable",
-                "Near Threatened",
-                "Endangered",
-              ],
-            },
-            ...obj1,
-            // allSpeciesReported: "1",
-          },
-          group: [
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
-            "samplingEventIdentifier",
-            "iucnCategory",
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            "allSpeciesReported",
-            "uniqueValue",
-            "observationDate",
-          ],
-          raw: true,
-        });
+        // const results = await Kinnaur.findAll({
+        //   attributes: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier",
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "samplingEventIdentifier",
+        //     "iucnCategory",
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     "observationDate",
+        //     "allSpeciesReported",
+        //     "uniqueValue",
+        //     [
+        //       Sequelize.fn(
+        //         "STRING_AGG",
+        //         Sequelize.col("samplingEventIdentifier"),
+        //         ', '
+        //       ),
+        //       "samplingEventIdentifiers",
+        //     ],
+        //   ],
+        //   where: {
+        //     iucnCategory: {
+        //       [Sequelize.Op.in]: [
+        //         "Critically Endangered",
+        //         "Vulnerable",
+        //         "Near Threatened",
+        //         "Endangered",
+        //       ],
+        //     },
+        //     ...obj1,
+        //     // allSpeciesReported: "1",
+        //   },
+        //   group: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "samplingEventIdentifier",
+        //     "iucnCategory",
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     "allSpeciesReported",
+        //     "uniqueValue",
+        //     "observationDate",
+        //   ],
+        //   raw: true,
+        // });
 
         
-        const scientificNameCounts = {};
-        const maxObservationMap = new Map();
-        const latestObservationsMap = new Map();
-        const uniqueMap = new Map();
-        const arr = [];
-        function formatDate(date) {
-          const day = date.getDate().toString().padStart(2, '0');
-          const month = (date.getMonth() + 1).toString().padStart(2, '0');
-          const year = date.getFullYear();
-          return `${day}-${month}-${year}`;
-        }
+        // const scientificNameCounts = {};
+        // const maxObservationMap = new Map();
+        // const latestObservationsMap = new Map();
+        // const uniqueMap = new Map();
+        // const arr = [];
+        // function formatDate(date) {
+        //   const day = date.getDate().toString().padStart(2, '0');
+        //   const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        //   const year = date.getFullYear();
+        //   return `${day}-${month}-${year}`;
+        // }
         
-        // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
-        groupIdentifier.forEach((result) => {
-          if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
-            arr.push(result.groupIdentifier);
-          }
-        });
-        // Helper function to convert date strings to Date objects
-        function convertDateString(dateStr) {
-          // OLD: the database returned DD-MM-YYYY
-          // const [day, month, year] = dateStr.split("-");
-          // return new Date(`${year}-${month}-${day}`);
-          // NEW: the database returns YYYY-MM-DD
-          return new Date(dateStr);
-        }
-        // First pass: Find the maximum observation date for each scientific name
-        results.forEach((entry) => {
-          const currentDate = convertDateString(entry.observationDate);
-          const scientificName = entry.indiaChecklistScientificName;
+        // // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
+        // // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // // groupIdentifier.forEach((result) => {
+        // //   if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
+        // //     arr.push(result.groupIdentifier);
+        // //   }
+        // // });
+        // // NEW: a Set finds duplicates instantly
+        // new Set(
+        //   groupIdentifier
+        //     .filter((r) => r.allSpeciesReported == "1")
+        //     .map((r) => r.groupIdentifier)
+        // ).forEach((id) => arr.push(id));
+        // // Helper function to convert date strings to Date objects
+        // function convertDateString(dateStr) {
+        //   const [day, month, year] = dateStr.split("-");
+        //   return new Date(`${year}-${month}-${day}`);
+        // }
+        // // First pass: Find the maximum observation date for each scientific name
+        // results.forEach((entry) => {
+        //   const currentDate = convertDateString(entry.observationDate);
+        //   const scientificName = entry.indiaChecklistScientificName;
         
-          if (!maxObservationMap.has(scientificName) || currentDate > maxObservationMap.get(scientificName).date ) {
-            maxObservationMap.set(scientificName, {
-              date: currentDate,
-              samplingEventIdentifier: entry.samplingEventIdentifier,
-              entry: { ...entry, date: currentDate },
-            });
-          }
-        });
+        //   if (!maxObservationMap.has(scientificName) || currentDate > maxObservationMap.get(scientificName).date ) {
+        //     maxObservationMap.set(scientificName, {
+        //       date: currentDate,
+        //       samplingEventIdentifier: entry.samplingEventIdentifier,
+        //       entry: { ...entry, date: currentDate },
+        //     });
+        //   }
+        // });
         
-        // Second pass: Process entries and populate uniqueMap
-        results.forEach((entry) => {
-          const currentDate = convertDateString(entry.observationDate);
-          const key = `${entry.groupIdentifier}-${entry.indiaChecklistScientificName}`;
+        // // Second pass: Process entries and populate uniqueMap
+        // results.forEach((entry) => {
+        //   const currentDate = convertDateString(entry.observationDate);
+        //   const key = `${entry.groupIdentifier}-${entry.indiaChecklistScientificName}`;
         
-          if (
-            !latestObservationsMap.has(key) ||
-            (latestObservationsMap.has(key) && currentDate > latestObservationsMap.get(key).date)
-          ) {
-            latestObservationsMap.set(key, {
-              date: currentDate,
-              entry: { ...entry, date: currentDate },
-            });
-          }
-        });
+        //   if (
+        //     !latestObservationsMap.has(key) ||
+        //     (latestObservationsMap.has(key) && currentDate > latestObservationsMap.get(key).date)
+        //   ) {
+        //     latestObservationsMap.set(key, {
+        //       date: currentDate,
+        //       entry: { ...entry, date: currentDate },
+        //     });
+        //   }
+        // });
         
-        // Filter the array to keep only entries with the latest observation date and allSpeciesReported equal to 1
-        const filteredData = Array.from(latestObservationsMap.values()).map((obj) => obj.entry);
+        // // Filter the array to keep only entries with the latest observation date and allSpeciesReported equal to 1
+        // const filteredData = Array.from(latestObservationsMap.values()).map((obj) => obj.entry);
         
-        filteredData.forEach((result) => {
-          const birdScientificName = result.indiaChecklistScientificName;
+        // filteredData.forEach((result) => {
+        //   const birdScientificName = result.indiaChecklistScientificName;
         
-          // Count the scientific name only if allSpeciesReported is 1
-          if (result.allSpeciesReported == "1") {
-            if (scientificNameCounts.hasOwnProperty(birdScientificName)) {
-              scientificNameCounts[birdScientificName]++;
-            } else {
-              scientificNameCounts[birdScientificName] = 1;
-            }
-          }
+        //   // Count the scientific name only if allSpeciesReported is 1
+        //   if (result.allSpeciesReported == "1") {
+        //     if (scientificNameCounts.hasOwnProperty(birdScientificName)) {
+        //       scientificNameCounts[birdScientificName]++;
+        //     } else {
+        //       scientificNameCounts[birdScientificName] = 1;
+        //     }
+        //   }
         
-          // Add the entry to uniqueMap
-          const key = result.uniqueValue;
-          if (!uniqueMap.has(key)) {
-            const latestObservationDate = maxObservationMap.get(birdScientificName).date;
-            uniqueMap.set(key, { ...result, latestObservationDate });
-          }
-        });
+        //   // Add the entry to uniqueMap
+        //   const key = result.uniqueValue;
+        //   if (!uniqueMap.has(key)) {
+        //     const latestObservationDate = maxObservationMap.get(birdScientificName).date;
+        //     uniqueMap.set(key, { ...result, latestObservationDate });
+        //   }
+        // });
         
-        // Prepare the output array
-        const uniqueArray = Array.from(uniqueMap.values());
-        const newArray = uniqueArray.map((ele) => {
-          const bird = ele.indiaChecklistScientificName;
-          const latestObservationDate = formatDate(maxObservationMap.get(bird).date);
-          const samplingEventIdentifier = maxObservationMap.get(bird).samplingEventIdentifier;
+        // // Prepare the output array
+        // const uniqueArray = Array.from(uniqueMap.values());
+        // const newArray = uniqueArray.map((ele) => {
+        //   const bird = ele.indiaChecklistScientificName;
+        //   const latestObservationDate = formatDate(maxObservationMap.get(bird).date);
+        //   const samplingEventIdentifier = maxObservationMap.get(bird).samplingEventIdentifier;
 
         
-          return {
-            region: ele.iucnCategory,
-            indiaChecklistScientificName: ele.indiaChecklistScientificName,
-            indiaChecklistCommonName: ele.indiaChecklistCommonName,
-            uniqueValue: ele.uniqueValue,
-            percentage: isNaN(Math.round((scientificNameCounts[bird] / arr.length) * 100))
-              ? "0%"
-              : Math.round((scientificNameCounts[bird] / arr.length) * 100) + "%",
-            samplingEventIdentifier: samplingEventIdentifier,
-            observationDate: latestObservationDate,
-          };
-        });
-          // Sort the array based on IUCN category and uniqueValue
-          const sortedArray = newArray.sort((a, b) => {
-            const iucnComparison = iucnOrder[a.region] - iucnOrder[b.region];
-            if (iucnComparison !== 0) {
-              return iucnComparison;
-            }
-            return parseInt(a.uniqueValue, 10) - parseInt(b.uniqueValue, 10);
-          });
+        //   return {
+        //     region: ele.iucnCategory,
+        //     indiaChecklistScientificName: ele.indiaChecklistScientificName,
+        //     indiaChecklistCommonName: ele.indiaChecklistCommonName,
+        //     uniqueValue: ele.uniqueValue,
+        //     percentage: isNaN(Math.round((scientificNameCounts[bird] / arr.length) * 100))
+        //       ? "0%"
+        //       : Math.round((scientificNameCounts[bird] / arr.length) * 100) + "%",
+        //     samplingEventIdentifier: samplingEventIdentifier,
+        //     observationDate: latestObservationDate,
+        //   };
+        // });
+        //   // Sort the array based on IUCN category and uniqueValue
+        //   const sortedArray = newArray.sort((a, b) => {
+        //     const iucnComparison = iucnOrder[a.region] - iucnOrder[b.region];
+        //     if (iucnComparison !== 0) {
+        //       return iucnComparison;
+        //     }
+        //     return parseInt(a.uniqueValue, 10) - parseInt(b.uniqueValue, 10);
+        //   });
           
-          res.send(sortedArray);
+        //   res.send(sortedArray);
+        // NEW: the database counts and returns one row per species (helper/speciesSummary.js)
+        const species = await latestSightings(
+          obj1,
+          { iucnCategory: { [Sequelize.Op.in]: ["Critically Endangered", "Vulnerable", "Near Threatened", "Endangered"] }, ...obj1 },
+          "iucnCategory"
+        );
+        const sortedArray = species
+          .map((s) => ({
+            region: s.iucnCategory,
+            indiaChecklistScientificName: s.indiaChecklistScientificName,
+            indiaChecklistCommonName: s.indiaChecklistCommonName,
+            uniqueValue: s.uniqueValue,
+            percentage: s.percentage,
+            samplingEventIdentifier: s.samplingEventIdentifier,
+            observationDate: s.observationDate,
+          }))
+          .sort((a, b) =>
+            iucnOrder[a.region] - iucnOrder[b.region] || parseInt(a.uniqueValue, 10) - parseInt(b.uniqueValue, 10)
+          );
+        res.send(sortedArray);
       }
     } catch (err) {
       console.log(err);
@@ -2196,16 +2314,19 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier", 
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
@@ -2216,13 +2337,16 @@ async graph(req, res) {
           ],
           where: obj1,
           group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //     THEN "samplingEventIdentifier"
+            //     ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "allSpeciesReported"],
           raw: true,
         });
@@ -2242,16 +2366,19 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier",
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
@@ -2270,13 +2397,16 @@ async graph(req, res) {
             "endemicRegion",
             "indiaChecklistScientificName",
             "indiaChecklistCommonName",
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "allSpeciesReported",
             "uniqueValue",
             "samplingEventIdentifier",
@@ -2297,11 +2427,18 @@ async graph(req, res) {
         }
         
         // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
-        groupIdentifier.forEach((result) => {
-          if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // groupIdentifier.forEach((result) => {
+        //   if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
+        //     arr.push(result.groupIdentifier);
+        //   }
+        // });
+        // NEW: a Set finds duplicates instantly
+        new Set(
+          groupIdentifier
+            .filter((r) => r.allSpeciesReported == "1")
+            .map((r) => r.groupIdentifier)
+        ).forEach((id) => arr.push(id));
         
         // Helper function to convert date strings to Date objects
         function convertDateString(dateStr) {
@@ -2402,224 +2539,259 @@ async graph(req, res) {
         
         res.send(sortedArray);
       } else if (state && county) {
-        const groupIdentifier = await Kinnaur.findAll({
-          attributes: [
-            "allSpeciesReported",
-            [
-              Sequelize.fn(
-                "count",
-                Sequelize.col("indiaChecklistScientificName")
-              ),
-              "count",
-            ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
-            [
-              Sequelize.fn(
-                "COUNT",
-                Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
-              ),
-              "uniqueGroupCount",
-            ],
-          ],
-          where: {
-            ...obj1,
-          },
-          group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
-             "allSpeciesReported"],
-          raw: true,
-        });
-        const results = await Kinnaur.findAll({
-          attributes: [
-            "endemicRegion",
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            "allSpeciesReported",
-            "uniqueValue",
-            "samplingEventIdentifier",
-            "observationDate",
-            [
-              Sequelize.fn(
-                "count",
-                Sequelize.col("indiaChecklistScientificName")
-              ),
-              "count",
-            ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
-            [
-              Sequelize.fn(
-                "COUNT",
-                Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
-              ),
-              "uniqueGroupCount",
-            ],
-          ],
-          where: {
-            endemicRegion: {
-              [Sequelize.Op.in]: allowedRegions,
-            },
-            ...obj1,
-            // allSpeciesReported: "1",
-          },
-          group: [
-            "endemicRegion",
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
-            "allSpeciesReported",
-            "uniqueValue",
-            "samplingEventIdentifier",
-            "observationDate",
-          ],
-          raw: true,
-        });
-        const scientificNameCounts = {};
-        const maxObservationMap = new Map();
-        const latestObservationsMap = new Map();
-        const uniqueMap = new Map();
-        const arr = [];
-        function formatDate(date) {
-          const day = date.getDate().toString().padStart(2, '0');
-          const month = (date.getMonth() + 1).toString().padStart(2, '0');
-          const year = date.getFullYear();
-          return `${day}-${month}-${year}`;
-        }
+        // OLD: fetched every list and sighting, then counted them here
+        // const groupIdentifier = await Kinnaur.findAll({
+        //   attributes: [
+        //     "allSpeciesReported",
+        //     [
+        //       Sequelize.fn(
+        //         "count",
+        //         Sequelize.col("indiaChecklistScientificName")
+        //       ),
+        //       "count",
+        //     ],
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier", 
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     [
+        //       Sequelize.fn(
+        //         "COUNT",
+        //         Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
+        //       ),
+        //       "uniqueGroupCount",
+        //     ],
+        //   ],
+        //   where: {
+        //     ...obj1,
+        //   },
+        //   group: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //     THEN "samplingEventIdentifier"
+        //     //     ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //      "allSpeciesReported"],
+        //   raw: true,
+        // });
+        // const results = await Kinnaur.findAll({
+        //   attributes: [
+        //     "endemicRegion",
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     "allSpeciesReported",
+        //     "uniqueValue",
+        //     "samplingEventIdentifier",
+        //     "observationDate",
+        //     [
+        //       Sequelize.fn(
+        //         "count",
+        //         Sequelize.col("indiaChecklistScientificName")
+        //       ),
+        //       "count",
+        //     ],
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier",
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     [
+        //       Sequelize.fn(
+        //         "COUNT",
+        //         Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
+        //       ),
+        //       "uniqueGroupCount",
+        //     ],
+        //   ],
+        //   where: {
+        //     endemicRegion: {
+        //       [Sequelize.Op.in]: allowedRegions,
+        //     },
+        //     ...obj1,
+        //     // allSpeciesReported: "1",
+        //   },
+        //   group: [
+        //     "endemicRegion",
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "allSpeciesReported",
+        //     "uniqueValue",
+        //     "samplingEventIdentifier",
+        //     "observationDate",
+        //   ],
+        //   raw: true,
+        // });
+        // const scientificNameCounts = {};
+        // const maxObservationMap = new Map();
+        // const latestObservationsMap = new Map();
+        // const uniqueMap = new Map();
+        // const arr = [];
+        // function formatDate(date) {
+        //   const day = date.getDate().toString().padStart(2, '0');
+        //   const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        //   const year = date.getFullYear();
+        //   return `${day}-${month}-${year}`;
+        // }
         
-        // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
-        groupIdentifier.forEach((result) => {
-          // console.log('result',result);
-          if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // // Populate the arr with unique groupIdentifiers where allSpeciesReported == "1"
+        // // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // // groupIdentifier.forEach((result) => {
+        // //   // console.log('result',result);
+        // //   if (!arr.includes(result.groupIdentifier) && result.allSpeciesReported == "1") {
+        // //     arr.push(result.groupIdentifier);
+        // //   }
+        // // });
+        // // NEW: a Set finds duplicates instantly
+        // new Set(
+        //   groupIdentifier
+        //     .filter((r) => r.allSpeciesReported == "1")
+        //     .map((r) => r.groupIdentifier)
+        // ).forEach((id) => arr.push(id));
         
-        // Helper function to convert date strings to Date objects
-        function convertDateString(dateStr) {
-          // OLD: the database returned DD-MM-YYYY
-          // const [day, month, year] = dateStr.split("-");
-          // return new Date(`${year}-${month}-${day}`);
-          // NEW: the database returns YYYY-MM-DD
-          return new Date(dateStr);
-        }
+        // // Helper function to convert date strings to Date objects
+        // function convertDateString(dateStr) {
+        //   const [day, month, year] = dateStr.split("-");
+        //   return new Date(`${year}-${month}-${day}`);
+        // }
         
-        // First pass: Find the maximum observation date for each scientific name
-        results.forEach((entry) => {
-          const currentDate = convertDateString(entry.observationDate);
-          const scientificName = entry.indiaChecklistScientificName;
+        // // First pass: Find the maximum observation date for each scientific name
+        // results.forEach((entry) => {
+        //   const currentDate = convertDateString(entry.observationDate);
+        //   const scientificName = entry.indiaChecklistScientificName;
         
-          if (!maxObservationMap.has(scientificName) || currentDate > maxObservationMap.get(scientificName).date) {
-            maxObservationMap.set(scientificName, {
-              date: currentDate,
-              samplingEventIdentifier: entry.samplingEventIdentifier,
-              entry: { ...entry, date: currentDate },
-            });
-          }
-        });
+        //   if (!maxObservationMap.has(scientificName) || currentDate > maxObservationMap.get(scientificName).date) {
+        //     maxObservationMap.set(scientificName, {
+        //       date: currentDate,
+        //       samplingEventIdentifier: entry.samplingEventIdentifier,
+        //       entry: { ...entry, date: currentDate },
+        //     });
+        //   }
+        // });
         
-        // Second pass: Process entries and populate uniqueMap
-        results.forEach((entry) => {
-          const currentDate = convertDateString(entry.observationDate);
-          const key = `${entry.groupIdentifier}-${entry.indiaChecklistScientificName}`;
+        // // Second pass: Process entries and populate uniqueMap
+        // results.forEach((entry) => {
+        //   const currentDate = convertDateString(entry.observationDate);
+        //   const key = `${entry.groupIdentifier}-${entry.indiaChecklistScientificName}`;
         
-          if (
-            !latestObservationsMap.has(key) ||
-            (latestObservationsMap.has(key) && currentDate > latestObservationsMap.get(key).date)
-          ) {
-            latestObservationsMap.set(key, {
-              date: currentDate,
-              entry: { ...entry, date: currentDate },
-            });
-          }
-        });
+        //   if (
+        //     !latestObservationsMap.has(key) ||
+        //     (latestObservationsMap.has(key) && currentDate > latestObservationsMap.get(key).date)
+        //   ) {
+        //     latestObservationsMap.set(key, {
+        //       date: currentDate,
+        //       entry: { ...entry, date: currentDate },
+        //     });
+        //   }
+        // });
         
-        // Filter the array to keep only entries with the latest observation date and allSpeciesReported equal to 1
-        const filteredData = Array.from(latestObservationsMap.values()).map((obj) => obj.entry);
+        // // Filter the array to keep only entries with the latest observation date and allSpeciesReported equal to 1
+        // const filteredData = Array.from(latestObservationsMap.values()).map((obj) => obj.entry);
         
-        filteredData.forEach((result) => {
-          const birdScientificName = result.indiaChecklistScientificName;
+        // filteredData.forEach((result) => {
+        //   const birdScientificName = result.indiaChecklistScientificName;
         
-          // Count the scientific name only if allSpeciesReported is 1
-          if (result.allSpeciesReported == "1") {
-            if (scientificNameCounts.hasOwnProperty(birdScientificName)) {
-              scientificNameCounts[birdScientificName]++;
-            } else {
-              scientificNameCounts[birdScientificName] = 1;
-            }
-          }
+        //   // Count the scientific name only if allSpeciesReported is 1
+        //   if (result.allSpeciesReported == "1") {
+        //     if (scientificNameCounts.hasOwnProperty(birdScientificName)) {
+        //       scientificNameCounts[birdScientificName]++;
+        //     } else {
+        //       scientificNameCounts[birdScientificName] = 1;
+        //     }
+        //   }
         
-          // Add the entry to uniqueMap
-          const key = result.uniqueValue;
-          if (!uniqueMap.has(key)) {
-            const latestObservationDate = maxObservationMap.get(birdScientificName).date;
-            uniqueMap.set(key, { ...result, latestObservationDate });
-          }
-        });
+        //   // Add the entry to uniqueMap
+        //   const key = result.uniqueValue;
+        //   if (!uniqueMap.has(key)) {
+        //     const latestObservationDate = maxObservationMap.get(birdScientificName).date;
+        //     uniqueMap.set(key, { ...result, latestObservationDate });
+        //   }
+        // });
         
-        // Prepare the output array
-        const uniqueArray = Array.from(uniqueMap.values());
-        const newArray = uniqueArray.map((ele) => {
-          const bird = ele.indiaChecklistScientificName;
-          const latestObservationDate = formatDate(maxObservationMap.get(bird).date);
-          const samplingEventIdentifier = maxObservationMap.get(bird).samplingEventIdentifier;
+        // // Prepare the output array
+        // const uniqueArray = Array.from(uniqueMap.values());
+        // const newArray = uniqueArray.map((ele) => {
+        //   const bird = ele.indiaChecklistScientificName;
+        //   const latestObservationDate = formatDate(maxObservationMap.get(bird).date);
+        //   const samplingEventIdentifier = maxObservationMap.get(bird).samplingEventIdentifier;
 
         
-          return {
-            region: ele.endemicRegion,
-            indiaChecklistScientificName: ele.indiaChecklistScientificName,
-            indiaChecklistCommonName: ele.indiaChecklistCommonName,
-            uniqueValue: ele.uniqueValue,
-            percentage: isNaN(Math.round((scientificNameCounts[bird] / arr.length) * 100))
-              ? "0%"
-              : Math.round((scientificNameCounts[bird] / arr.length) * 100) + "%",
-            samplingEventIdentifier: samplingEventIdentifier,
-            observationDate: latestObservationDate,
-          };
-        });
+        //   return {
+        //     region: ele.endemicRegion,
+        //     indiaChecklistScientificName: ele.indiaChecklistScientificName,
+        //     indiaChecklistCommonName: ele.indiaChecklistCommonName,
+        //     uniqueValue: ele.uniqueValue,
+        //     percentage: isNaN(Math.round((scientificNameCounts[bird] / arr.length) * 100))
+        //       ? "0%"
+        //       : Math.round((scientificNameCounts[bird] / arr.length) * 100) + "%",
+        //     samplingEventIdentifier: samplingEventIdentifier,
+        //     observationDate: latestObservationDate,
+        //   };
+        // });
         
       
-        const sortedArray = newArray.sort((a, b) => {
-          const uniqueValueA = parseInt(a.uniqueValue, 10);
-          const uniqueValueB = parseInt(b.uniqueValue, 10);
+        // const sortedArray = newArray.sort((a, b) => {
+        //   const uniqueValueA = parseInt(a.uniqueValue, 10);
+        //   const uniqueValueB = parseInt(b.uniqueValue, 10);
 
-          if (uniqueValueA < uniqueValueB) {
-            return -1;
-          }
-          if (uniqueValueA > uniqueValueB) {
-            return 1;
-          }
-          return 0;
-        })
-        res.send(sortedArray);   
+        //   if (uniqueValueA < uniqueValueB) {
+        //     return -1;
+        //   }
+        //   if (uniqueValueA > uniqueValueB) {
+        //     return 1;
+        //   }
+        //   return 0;
+        // })
+        // res.send(sortedArray);   
+        // NEW: the database counts and returns one row per species (helper/speciesSummary.js)
+        const species = await latestSightings(
+          obj1,
+          { endemicRegion: { [Sequelize.Op.in]: allowedRegions }, ...obj1 },
+          "endemicRegion"
+        );
+        const sortedArray = species
+          .map((s) => ({
+            region: s.endemicRegion,
+            indiaChecklistScientificName: s.indiaChecklistScientificName,
+            indiaChecklistCommonName: s.indiaChecklistCommonName,
+            uniqueValue: s.uniqueValue,
+            percentage: s.percentage,
+            samplingEventIdentifier: s.samplingEventIdentifier,
+            observationDate: s.observationDate,
+          }))
+          .sort((a, b) => parseInt(a.uniqueValue, 10) - parseInt(b.uniqueValue, 10));
+        res.send(sortedArray);
         } 
     } catch (err) {
       res.send({ error: err });
@@ -2771,14 +2943,21 @@ async graph(req, res) {
         const scientificNameCounts = {};
         const arr = [];
         const uniqueMap = new Map();
-        groupIdentifier.map((result) => {
-          if (
-            !arr.includes(result.groupIdentifier) &&
-            result.allSpeciesReported == "1"
-          ) {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // groupIdentifier.map((result) => {
+        //   if (
+        //     !arr.includes(result.groupIdentifier) &&
+        //     result.allSpeciesReported == "1"
+        //   ) {
+        //     arr.push(result.groupIdentifier);
+        //   }
+        // });
+        // NEW: a Set finds duplicates instantly
+        new Set(
+          groupIdentifier
+            .filter((r) => r.allSpeciesReported == "1")
+            .map((r) => r.groupIdentifier)
+        ).forEach((id) => arr.push(id));
         results.forEach((result) => {
           const birdScientificName = result.indiaChecklistScientificName;
           if (
@@ -2816,144 +2995,170 @@ async graph(req, res) {
         const top10 = newArray.slice(0, 10);
         res.send(top10);
       } else if (state && county) {
-        const groupIdentifier = await Kinnaur.findAll({
-          attributes: [
-            "allSpeciesReported",
-            [
-              Sequelize.fn(
-                "count",
-                Sequelize.col("indiaChecklistScientificName")
-              ),
-              "count",
-            ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],            [
-              Sequelize.fn(
-                "COUNT",
-                Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
-              ),
-              "uniqueGroupCount",
-            ],
-          ],
-          where: {
-            ...obj1,
-          },
-          group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
-             "allSpeciesReported"],
-          raw: true,
-        });
+        // OLD: fetched every list and sighting, then counted them here
+        // const groupIdentifier = await Kinnaur.findAll({
+        //   attributes: [
+        //     "allSpeciesReported",
+        //     [
+        //       Sequelize.fn(
+        //         "count",
+        //         Sequelize.col("indiaChecklistScientificName")
+        //       ),
+        //       "count",
+        //     ],
+        //     [
+        //       // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //       // Sequelize.literal(`
+        //       //   CASE
+        //       //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //       //     THEN "samplingEventIdentifier"
+        //       //     ELSE "groupIdentifier"
+        //       //   END
+        //       // `),
+        //       // NEW: use the column directly
+        //       Sequelize.col("groupIdentifier"),
+        //       "groupIdentifier", 
+        //     ],            [
+        //       Sequelize.fn(
+        //         "COUNT",
+        //         Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
+        //       ),
+        //       "uniqueGroupCount",
+        //     ],
+        //   ],
+        //   where: {
+        //     ...obj1,
+        //   },
+        //   group: [
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //     THEN "samplingEventIdentifier"
+        //     //     ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //      "allSpeciesReported"],
+        //   raw: true,
+        // });
 
-        const results = await Kinnaur.findAll({
-          attributes: [
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            "uniqueValue",
-            "allSpeciesReported",
-            [
-              Sequelize.fn(
-                "count",
-                Sequelize.col("indiaChecklistScientificName")
-              ),
-              "count",
-            ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
-            [
-              Sequelize.fn(
-                "COUNT",
-                Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
-              ),
-              "uniqueGroupCount",
-            ],
-          ],
-          where: {
-            category: ["species", "issf", "domestic"],
-            ...obj1,
-          },
-          group: [
-            "indiaChecklistScientificName",
-            "indiaChecklistCommonName",
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
-            "uniqueValue",
-            "allSpeciesReported",
-          ],
-          raw: true,
-        });
-        const scientificNameCounts = {};
-        const arr = [];
-        const uniqueMap = new Map();
-        groupIdentifier.map((result) => {
-          if (
-            !arr.includes(result.groupIdentifier) &&
-            result.allSpeciesReported == "1"
-          ) {
-            arr.push(result.groupIdentifier);
-          }
-        });
-        results.forEach((result) => {
-          const birdScientificName = result.indiaChecklistScientificName;
-          if (
-            scientificNameCounts.hasOwnProperty(birdScientificName) &&
-            result.allSpeciesReported == "1"
-          ) {
-            scientificNameCounts[birdScientificName]++;
-          } else if (result.allSpeciesReported == "1") {
-            scientificNameCounts[birdScientificName] = 1;
-          }
-          const key = result.uniqueValue;
-          if (!uniqueMap.has(key)) {
-            uniqueMap.set(key, result);
-          }
-        });
-        const uniqueArray = [...uniqueMap.values()];
-        const newArray = uniqueArray.map((ele) => {
-          let bird = ele.indiaChecklistScientificName;
-          return {
-            indiaChecklistScientificName: ele.indiaChecklistScientificName,
-            indiaChecklistCommonName: ele.indiaChecklistCommonName,
-            count: scientificNameCounts[bird],
-            percentage: isNaN(
-              Math.round((scientificNameCounts[bird] / arr.length) * 100)
-            )
-              ? "0"
-              : Math.round((scientificNameCounts[bird] / arr.length) * 100),
-          };
-        });
-        newArray.sort((a, b) => {
-          const percentageA = parseInt(a.percentage); // Convert percentage to a number
-          const percentageB = parseInt(b.percentage);
-          return percentageB - percentageA;
-        });
-        const top10 = newArray.slice(0, 10);
+        // const results = await Kinnaur.findAll({
+        //   attributes: [
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     "uniqueValue",
+        //     "allSpeciesReported",
+        //     [
+        //       Sequelize.fn(
+        //         "count",
+        //         Sequelize.col("indiaChecklistScientificName")
+        //       ),
+        //       "count",
+        //     ],
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // [
+        //     //   Sequelize.literal(`
+        //     //     CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //     END
+        //     //   `),
+        //     //   "groupIdentifier",
+        //     // ],
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     [
+        //       Sequelize.fn(
+        //         "COUNT",
+        //         Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
+        //       ),
+        //       "uniqueGroupCount",
+        //     ],
+        //   ],
+        //   where: {
+        //     category: ["species", "issf", "domestic"],
+        //     ...obj1,
+        //   },
+        //   group: [
+        //     "indiaChecklistScientificName",
+        //     "indiaChecklistCommonName",
+        //     // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+        //     // Sequelize.literal(`
+        //     //   CASE
+        //     //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+        //     //       THEN "samplingEventIdentifier"
+        //     //       ELSE "groupIdentifier"
+        //     //   END
+        //     // `),
+        //     // NEW: use the column directly
+        //     "groupIdentifier",
+        //     "uniqueValue",
+        //     "allSpeciesReported",
+        //   ],
+        //   raw: true,
+        // });
+        // const scientificNameCounts = {};
+        // const arr = [];
+        // const uniqueMap = new Map();
+        // // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // // groupIdentifier.map((result) => {
+        // //   if (
+        // //     !arr.includes(result.groupIdentifier) &&
+        // //     result.allSpeciesReported == "1"
+        // //   ) {
+        // //     arr.push(result.groupIdentifier);
+        // //   }
+        // // });
+        // // NEW: a Set finds duplicates instantly
+        // new Set(
+        //   groupIdentifier
+        //     .filter((r) => r.allSpeciesReported == "1")
+        //     .map((r) => r.groupIdentifier)
+        // ).forEach((id) => arr.push(id));
+        // results.forEach((result) => {
+        //   const birdScientificName = result.indiaChecklistScientificName;
+        //   if (
+        //     scientificNameCounts.hasOwnProperty(birdScientificName) &&
+        //     result.allSpeciesReported == "1"
+        //   ) {
+        //     scientificNameCounts[birdScientificName]++;
+        //   } else if (result.allSpeciesReported == "1") {
+        //     scientificNameCounts[birdScientificName] = 1;
+        //   }
+        //   const key = result.uniqueValue;
+        //   if (!uniqueMap.has(key)) {
+        //     uniqueMap.set(key, result);
+        //   }
+        // });
+        // const uniqueArray = [...uniqueMap.values()];
+        // const newArray = uniqueArray.map((ele) => {
+        //   let bird = ele.indiaChecklistScientificName;
+        //   return {
+        //     indiaChecklistScientificName: ele.indiaChecklistScientificName,
+        //     indiaChecklistCommonName: ele.indiaChecklistCommonName,
+        //     count: scientificNameCounts[bird],
+        //     percentage: isNaN(
+        //       Math.round((scientificNameCounts[bird] / arr.length) * 100)
+        //     )
+        //       ? "0"
+        //       : Math.round((scientificNameCounts[bird] / arr.length) * 100),
+        //   };
+        // });
+        // newArray.sort((a, b) => {
+        //   const percentageA = parseInt(a.percentage); // Convert percentage to a number
+        //   const percentageB = parseInt(b.percentage);
+        //   return percentageB - percentageA;
+        // });
+        // const top10 = newArray.slice(0, 10);
+        // res.send(top10);
+        // NEW: the database counts and returns one row per species (helper/speciesSummary.js)
+        const top10 = await mostCommon(
+          obj1,
+          { category: ["species", "issf", "domestic"], ...obj1 }
+        );
         res.send(top10);
       } else if (state) {
         const groupIdentifier = await Kinnaur.findAll({
@@ -3020,14 +3225,21 @@ async graph(req, res) {
         const scientificNameCounts = {};
         const arr = [];
         const uniqueMap = new Map();
-        groupIdentifier.map((result) => {
-          if (
-            !arr.includes(result.groupIdentifier) &&
-            result.allSpeciesReported == "1"
-          ) {
-            arr.push(result.groupIdentifier);
-          }
-        });
+        // OLD: arr.includes() re-read the whole list for every row, very slow for large districts
+        // groupIdentifier.map((result) => {
+        //   if (
+        //     !arr.includes(result.groupIdentifier) &&
+        //     result.allSpeciesReported == "1"
+        //   ) {
+        //     arr.push(result.groupIdentifier);
+        //   }
+        // });
+        // NEW: a Set finds duplicates instantly
+        new Set(
+          groupIdentifier
+            .filter((r) => r.allSpeciesReported == "1")
+            .map((r) => r.groupIdentifier)
+        ).forEach((id) => arr.push(id));
         results.forEach((result) => {
           const birdScientificName = result.indiaChecklistScientificName;
           if (
@@ -3540,16 +3752,19 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier", 
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier", 
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
@@ -3563,13 +3778,16 @@ async graph(req, res) {
           },
 
           group: [
-            Sequelize.literal(`
-              CASE
-                WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                THEN "samplingEventIdentifier"
-                ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //     THEN "samplingEventIdentifier"
+            //     ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
             "allSpeciesReported",
             "observationDate"],
           raw: true,
@@ -3590,16 +3808,19 @@ async graph(req, res) {
               ),
               "count",
             ],
-            [
-              Sequelize.literal(`
-                CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-                END
-              `),
-              "groupIdentifier",
-            ],
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // [
+            //   Sequelize.literal(`
+            //     CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //     END
+            //   `),
+            //   "groupIdentifier",
+            // ],
+            // NEW: use the column directly
+            "groupIdentifier",
             [
               Sequelize.fn(
                 "COUNT",
@@ -3615,13 +3836,16 @@ async graph(req, res) {
           group: [
             "indiaChecklistScientificName",
             "indiaChecklistCommonName",
-            Sequelize.literal(`
-              CASE
-                  WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-                  THEN "samplingEventIdentifier"
-                  ELSE "groupIdentifier"
-              END
-            `),
+            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+            // Sequelize.literal(`
+            //   CASE
+            //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
+            //       THEN "samplingEventIdentifier"
+            //       ELSE "groupIdentifier"
+            //   END
+            // `),
+            // NEW: use the column directly
+            "groupIdentifier",
              "uniqueValue",
             "allSpeciesReported",
             "observationDate",
@@ -4837,12 +5061,15 @@ async graph(req, res) {
                 "COUNT",
                 Sequelize.fn(
                   "DISTINCT",
-                  Sequelize.literal(`
-                    CASE
-                      WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' THEN "samplingEventIdentifier"
-                      ELSE "groupIdentifier"
-                    END
-                  `)
+                  // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
+                  // Sequelize.literal(`
+                  //   CASE
+                  //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' THEN "samplingEventIdentifier"
+                  //     ELSE "groupIdentifier"
+                  //   END
+                  // `)
+                  // NEW: use the column directly
+                  Sequelize.col("groupIdentifier")
                 )
               ),
               "count",
