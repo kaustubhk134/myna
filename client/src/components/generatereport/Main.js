@@ -307,6 +307,20 @@ function Main(props) {
     formData.append("start", value);
     formData.append("end", value2);
 
+    // Ensure district geometry is present before opening the report map
+    if (selectedCounty && districtJsonData?.geometry) {
+      setBoundary({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: districtJsonData.properties || {},
+            geometry: districtJsonData.geometry,
+          },
+        ],
+      });
+    }
+
     setShowreport(true);
     GET_COUNT_BY_SCIENTIFIC_NAME(
       uploadedgeojson || newPolygon
@@ -554,13 +568,16 @@ function Main(props) {
   const handleGeographyClick = (emitter) => {
     setUploadedFileName(null);
     setUploadedSourceFileName(null);
-        setBoundary(null);
-        setLocalityPin(null);
-    // setDistrictJsonData(null);
-    // setDistrictJsonData(null);
-    //  setSelectedState("");
-    //   setSelectedCounty("");
-    //   setSelectedLocality("");
+    setBoundary(null);
+    setLocalityPin(null);
+    // Drop prior upload/draw geometry so geography reports use district bounds + GI APIs
+    setUploadedgeojson(null);
+    setEditedData(null);
+    setNewPolygon(null);
+    setGeoJson(null);
+    setBufferData(null);
+    setOrgPolyCoords(null);
+    setArea(0);
     if (showGeographySign) {
       setSelectedState("");
       setSelectedCounty("");

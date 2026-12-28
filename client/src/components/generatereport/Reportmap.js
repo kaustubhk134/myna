@@ -628,11 +628,11 @@ const handleKmlDownload = () => {
           />
         )}
 
-        {props.boundary && !props.selectedLocality && (
+        {props.boundary && (
           <Boundary
             data={props.boundary}
             setData={props.setBoundary}
-            isStateData={props.isStateData}
+            isStateData={props.isStateData && !props.selectedCounty}
             selectedState={props.selectedState}
           />
         )}

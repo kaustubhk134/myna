@@ -5,7 +5,7 @@ import { useMediaQuery, Tooltip } from "@mui/material";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { useTranslation } from "react-i18next";
 
-const Chart = ({mapZoomOut}) => {
+const Chart = ({ mapZoomOut, changeLayoutForReport }) => {
   const { t } = useTranslation();
   const allYearsCount = useSelector((state) => state?.UserReducer?.getAllYearsCount?.data) || {};
   const startDate = useSelector((state) => state?.UserReducer?.getAllYearsCount?.startdate) 
@@ -82,29 +82,31 @@ const Chart = ({mapZoomOut}) => {
             textAlign: "center",
             cursor: "pointer",
           }}
-          title="This graph shows the cumulative number of species reported over the years."
+          title={t("report.speciesAccumulationTooltip")}
         >
           i
         </button> */}
-        <Tooltip
-          title={t("report.speciesAccumulationTooltip")}
-          placement="top"
-          arrow
-          enterTouchDelay={0} // show immediately on tap
-          leaveTouchDelay={4000} // stays visible for 4s
-          PopperProps={{
-            modifiers: [
-              {
-                name: 'preventOverflow',
-                options: {
-                  boundary: 'viewport',
+        {!changeLayoutForReport && (
+          <Tooltip
+            title="This graph shows the cumulative number of species reported over the years."
+            placement="top"
+            arrow
+            enterTouchDelay={0} // show immediately on tap
+            leaveTouchDelay={4000} // stays visible for 4s
+            PopperProps={{
+              modifiers: [
+                {
+                  name: 'preventOverflow',
+                  options: {
+                    boundary: 'viewport',
+                  },
                 },
-              },
-            ],
-          }}
+              ],
+            }}
           >
             <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7" />
-        </Tooltip>
+          </Tooltip>
+        )}
       </div>
 
       <div style={{ width: "100%", overflowX: "auto" }}>

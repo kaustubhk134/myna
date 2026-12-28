@@ -4311,158 +4311,95 @@ async graph(req, res) {
   },
 
   async completeListOfSpeciesGi(req, res) {
-    const { state, county, locality } = req.query;
+    const state = req.query.state || null;
+    const county = req.query.county || null;
+    // Treat empty locality query params as unset (axios often sends locality=)
+    const locality =
+      req.query.locality && String(req.query.locality).trim()
+        ? String(req.query.locality).trim()
+        : null;
+
     const start = req.query.start || false;
     const end = req.query.end || false;
-    if (start && end && state && county && locality) {
-      var obj1 = {
-        state: state,
-        county: county,
-        locality: locality,
-        [Op.and]: [
-          Sequelize.where(
+
+    const dateFilter =
+      start && end
+        ? Sequelize.where(
             Sequelize.fn(
               "TO_DATE",
               Sequelize.col("observationDate"),
               "DD-MM-YYYY"
             ),
             {
-              [Op.between]: [start, end], // Filter by date range
+              [Op.between]: [start, end],
             }
-          ),
-        ],
+          )
+        : null;
+
+    const buildWhere = (base) => {
+      const where = {
+        ...base,
+        allSpeciesReported: "1",
       };
-    } else if (start && end && state && county) {
-      var obj1 = {
-        state: state,
-        county: county,
-        [Op.and]: [
-          Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          ),
-        ],
-      };
-    } else if (start && end && state) {
-      var obj1 = {
-        state: state,
-        [Op.and]: [
-          Sequelize.where(
-            Sequelize.fn(
-              "TO_DATE",
-              Sequelize.col("observationDate"),
-              "DD-MM-YYYY"
-            ),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          ),
-        ],
-      };
-    } else if (state && county && locality) {
-      var obj1 = {
-        state: state,
-        county: county,
-        locality: locality,
-      };
-    } else if (state && county) {
-      var obj1 = {
-        state: state,
-        county: county,
-      };
-    } else if (state) {
-      var obj1 = {
-        state: state,
-      };
-    }
+      if (dateFilter) {
+        where[Op.and] = [...(where[Op.and] || []), dateFilter];
+      }
+      return where;
+    };
+
+    const normalizeGiRows = (list) =>
+      list.map((item) => {
+        const row = item.dataValues || item;
+        if (
+          !row.groupIdentifier ||
+          row.groupIdentifier === "NA" ||
+          row.groupIdentifier === "" ||
+          row.groupIdentifier === null
+        ) {
+          row.groupIdentifier = row.samplingEventIdentifier;
+        }
+        return row;
+      });
+
+    const giAttributes = [
+      [Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier")), "groupIdentifier"],
+      "latitude",
+      "longitude",
+      "samplingEventIdentifier",
+    ];
+
     try {
       if (state && county && locality) {
         const list = await Kinnaur.findAll({
-          attributes: [
-            [Sequelize.fn('DISTINCT', Sequelize.col('groupIdentifier')), 'groupIdentifier'],
-            'latitude',
-            'longitude',
-            'samplingEventIdentifier'
-          ],
-          where: {
-            state: state,
-            county: county,
-            locality : locality,
-            allSpeciesReported: "1",
-          },
-          order: [['latitude', 'ASC']] 
+          attributes: giAttributes,
+          where: buildWhere({ state, county, locality }),
+          order: [["latitude", "ASC"]],
         });
-      
-      
-        const updatedList = list.map(item => {
-          const data = item.dataValues; 
-          if (!data.groupIdentifier || data.groupIdentifier === 'NA' || data.groupIdentifier === 'NA' || data.groupIdentifier === '' || data.groupIdentifier === null) { // Check if groupIdentifier is empty or 'NA'
-            data.groupIdentifier = data.samplingEventIdentifier; 
-          }
-          return data; 
-        });
-      
-        res.send(updatedList); 
-      } 
-      else if (state && county) {
-        const list = await Kinnaur.findAll({
-          attributes: [
-            [Sequelize.fn('DISTINCT', Sequelize.col('groupIdentifier')), 'groupIdentifier'],
-            'latitude',
-            'longitude',
-            'samplingEventIdentifier'
-          ],
-          where: {
-            state: state,
-            county: county,
-            allSpeciesReported: "1",
-          },
-          order: [['latitude', 'ASC']] 
-        });
-      
-      
-        const updatedList = list.map(item => {
-          const data = item.dataValues; 
-          if (!data.groupIdentifier || data.groupIdentifier === 'NA' || data.groupIdentifier === 'NA' || data.groupIdentifier === '' || data.groupIdentifier === null) { // Check if groupIdentifier is empty or 'NA'
-            data.groupIdentifier = data.samplingEventIdentifier; 
-          }
-          return data; 
-        });
-      
-        res.send(updatedList); 
-
-    }
-     else if (state) {
-        const list = await Kinnaur.findAll({
-          attributes: [
-            [
-              Sequelize.fn(
-                "DISTINCT",
-                Sequelize.col("groupIdentifier")
-              ),
-              "groupIdentifier",
-            ],
-          ],
-          where: {
-            indiaChecklistScientificName: {
-              [Op.not]: null,
-            },
-            ...obj1,
-          },
-          raw: true,
-        });
-        list.sort((a, b) => a.uniqueValue - b.uniqueValue);
-        res.send(list);
+        return res.send(normalizeGiRows(list));
       }
+
+      if (state && county) {
+        const list = await Kinnaur.findAll({
+          attributes: giAttributes,
+          where: buildWhere({ state, county }),
+          order: [["latitude", "ASC"]],
+        });
+        return res.send(normalizeGiRows(list));
+      }
+
+      if (state) {
+        const list = await Kinnaur.findAll({
+          attributes: giAttributes,
+          where: buildWhere({ state }),
+          order: [["latitude", "ASC"]],
+        });
+        return res.send(normalizeGiRows(list));
+      }
+
+      return res.send([]);
     } catch (err) {
-      console.log(err)
-      res.send({ error: err });
+      console.log(err);
+      return res.send([]);
     }
   },
 

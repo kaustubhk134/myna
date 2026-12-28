@@ -63,7 +63,7 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
   },
 }));
 
-const TableForEffortVariables = ({ effortDetails, heading }) => {
+const TableForEffortVariables = ({ effortDetails, heading, changeLayoutForReport }) => {
   const { t } = useTranslation();
   return (
     <>
@@ -73,25 +73,27 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
       >
         <span className="d-flex justify-center">
           <span className="gandhi-family sm:text-xl md:text-3xl lg:text-3xl">{heading || t("contributions.heading")}</span>
-          <Tooltip
-            title={t("contributions.tooltip")}
-            placement="top"
-            arrow
-            enterTouchDelay={0} // show immediately on tap
-            leaveTouchDelay={4000} // stays visible for 4s
-            PopperProps={{
-              modifiers: [
-                {
-                  name: 'preventOverflow',
-                  options: {
-                    boundary: 'viewport',
+          {!changeLayoutForReport && (
+            <Tooltip
+              title={t("contributions.tooltip")}
+              placement="top"
+              arrow
+              enterTouchDelay={0} // show immediately on tap
+              leaveTouchDelay={4000} // stays visible for 4s
+              PopperProps={{
+                modifiers: [
+                  {
+                    name: 'preventOverflow',
+                    options: {
+                      boundary: 'viewport',
+                    },
                   },
-                },
-              ],
-            }}
-          >
-            <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7 my-auto" />
-          </Tooltip>
+                ],
+              }}
+            >
+              <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7 my-auto" />
+            </Tooltip>
+          )}
         </span>
       </div>
       <TableContainer component={Paper}>

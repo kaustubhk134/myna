@@ -7,13 +7,13 @@ import MapScaleBar from './generatereport/MapScaleBar';
 import { restrictGoogleMapToIndia } from '../config/indiaBounds';
 
 const HeatMap = (data) => {
-  const [gridBounds, setGridBounds] = useState({ latMin: 0, latMax: 0, lngMin: 0, lngMax: 0 });
+  const [gridBounds, setGridBounds] = useState(null);
   const completeListOfSpeciesGi = useSelector(state => state?.UserReducer?.completeListOfSpeciesGi);
   const [maxValue, setMaxValue] = useState(null);
   const [hoveredCoords, setHoveredCoords] = useState(null);
   const [uniqueIdentifiersCount, setUniqueIdentifiersCount] = useState({});
-  const [polyCount, setPolyCount] = useState(null);
   const [newBufferdata, setNewBufferdata] = useState(null);
+  const [polygonCount, setPolygonCount] = useState(0);
   const isBaseLayerControlled = data.mapBaseLayer != null;
   const [internalMapBaseLayer, setInternalMapBaseLayer] = useState('roadmap'); // roadmap | hybrid
   const mapBaseLayer = isBaseLayerControlled ? data.mapBaseLayer : internalMapBaseLayer;
@@ -24,8 +24,7 @@ const HeatMap = (data) => {
   const heatMapInstanceRef = useRef(null);
   const [heatMapInstance, setHeatMapInstance] = useState(null);
 
-
-  // Consistency constant for the grid resolution (~5 km)
+  // Fixed ~5 km grid (pre-9c263ff). Adaptive step/resolveCellPaths caused solid fills.
   const STEP_SIZE = 0.045;
 
   // Snap to cell SW corner so data keys align with drawn squares
@@ -34,10 +33,24 @@ const HeatMap = (data) => {
     return parseFloat(result.toFixed(3));
   };
 
+  const getPolygonParts = (paths) => {
+    if (!paths || !Array.isArray(paths) || paths.length === 0) return [];
+    if (Array.isArray(paths[0]) && paths[0][0] && typeof paths[0][0].lat === 'number') {
+      return paths.filter((ring) => Array.isArray(ring) && ring.length > 0);
+    }
+    if (paths[0] && typeof paths[0].lat === 'number') {
+      return [paths];
+    }
+    return [];
+  };
+
   // 1. DATA PROCESSING - Map species counts to grid keys
   useEffect(() => {
     const locationMap = {};
-    if (!completeListOfSpeciesGi) return;
+    if (!Array.isArray(completeListOfSpeciesGi)) {
+      setUniqueIdentifiersCount({});
+      return;
+    }
 
     completeListOfSpeciesGi.forEach(entry => {
       const latNum = Number(entry.latitude);
@@ -65,21 +78,12 @@ const HeatMap = (data) => {
       if (maxV > 0) {
         setMaxValue(maxV);
         if (data.sethighestNumber) data.sethighestNumber(maxV);
+        return;
       }
     }
+    setMaxValue(null);
+    if (data.sethighestNumber) data.sethighestNumber(0);
   }, [uniqueIdentifiersCount]);
-
-  // Paths may be one ring [{lat,lng},...] or MultiPolygon parts [[{lat,lng},...], ...]
-  const getPolygonParts = (paths) => {
-    if (!paths || !Array.isArray(paths) || paths.length === 0) return [];
-    if (Array.isArray(paths[0]) && paths[0][0] && typeof paths[0][0].lat === 'number') {
-      return paths.filter((ring) => Array.isArray(ring) && ring.length > 0);
-    }
-    if (paths[0] && typeof paths[0].lat === 'number') {
-      return [paths];
-    }
-    return [];
-  };
 
   const geometryCoordsToPaths = (geometry) => {
     if (!geometry?.coordinates) return null;
@@ -90,7 +94,6 @@ const HeatMap = (data) => {
       if (!parts.length) return null;
       return parts.length === 1 ? parts[0] : parts;
     }
-    // Polygon (and buffered Polygon): outer ring only
     const ring = geometry.coordinates[0];
     if (!ring?.length) return null;
     return ring.map((c) => ({ lng: c[0], lat: c[1] }));
@@ -98,7 +101,10 @@ const HeatMap = (data) => {
 
   // 2. BUFFER DATA PARSING
   useEffect(() => {
-    if (!data.bufferData) return;
+    if (!data.bufferData) {
+      setNewBufferdata(null);
+      return;
+    }
     let geometry = null;
     if (data.bufferData.type === 'FeatureCollection') {
       geometry = data.bufferData?.features?.[0]?.geometry;
@@ -106,44 +112,43 @@ const HeatMap = (data) => {
       geometry = data.bufferData?.geometry;
     }
     const paths = geometryCoordsToPaths(geometry);
-    if (paths) {
-      setNewBufferdata(paths);
-    }
+    setNewBufferdata(paths || null);
   }, [data.bufferData]);
 
-  // 3. GRID BOUNDS - Use Buffer area to determine grid size
+  // 3. GRID BOUNDS
   useEffect(() => {
     const pathsToMeasure = (newBufferdata && newBufferdata.length > 0) ? newBufferdata : data.paths;
-    if (!pathsToMeasure || !Array.isArray(pathsToMeasure)) return;
+    if (!pathsToMeasure || !Array.isArray(pathsToMeasure)) {
+      setGridBounds(null);
+      return;
+    }
 
     const flattenArray = (arr) => arr.reduce((acc, val) => acc.concat(Array.isArray(val) ? flattenArray(val) : val), []);
-    const flattened = flattenArray(pathsToMeasure);
-    
-    const latitudes = flattened.map(p => p.lat).filter(x => typeof x === 'number' && !isNaN(x));
-    const longitudes = flattened.map(p => p.lng).filter(x => typeof x === 'number' && !isNaN(x));
+    const flattened = flattenArray(pathsToMeasure).filter(
+      (p) => p && typeof p.lat === 'number' && typeof p.lng === 'number' && !isNaN(p.lat) && !isNaN(p.lng)
+    );
 
-    if (latitudes.length > 0) {
+    if (flattened.length > 0) {
       setGridBounds({
-        latMin: Math.min(...latitudes),
-        latMax: Math.max(...latitudes),
-        lngMin: Math.min(...longitudes),
-        lngMax: Math.max(...longitudes)
+        latMin: Math.min(...flattened.map((p) => p.lat)),
+        latMax: Math.max(...flattened.map((p) => p.lat)),
+        lngMin: Math.min(...flattened.map((p) => p.lng)),
+        lngMax: Math.max(...flattened.map((p) => p.lng)),
       });
+    } else {
+      setGridBounds(null);
     }
   }, [data.paths, newBufferdata]);
 
-  // Bands match Report.js legend; opacity scales with effort so 0% stays blank
   const getColorAndOpacity = (hotspot) => {
     if (hotspot >= 70) return { color: '#562377', fillOpacity: 0.9 };
     if (hotspot >= 30) return { color: '#3949ab', fillOpacity: 0.75 };
     if (hotspot >= 10) return { color: '#5c6bc0', fillOpacity: 0.6 };
     if (hotspot >= 3) return { color: '#7986cb', fillOpacity: 0.45 };
     if (hotspot >= 1) return { color: '#c5cae9', fillOpacity: 0.3 };
-    // 0% — transparent fill, grid stroke still drawn so empty cells are visible
     return { color: '#FFFFFF', fillOpacity: 0 };
   };
 
-  // 5. CLIPPING HELPERS — support MultiPolygon (OR across parts)
   const isPointInRing = (point, ring) => {
     if (!ring || ring.length === 0) return false;
     const x = point.lng, y = point.lat;
@@ -202,15 +207,44 @@ const HeatMap = (data) => {
     return best;
   };
 
-  // 6. GRID GENERATION - Fixed Keys and Hover Data
+  // Fit heatmap to region whenever bounds/paths are ready
+  useEffect(() => {
+    const map = heatMapInstanceRef.current;
+    if (!map || data.mapZoomOut || !data.google?.maps || !gridBounds) return;
+
+    const pathsToFit =
+      (newBufferdata && newBufferdata.length > 0 ? newBufferdata : null) ||
+      data.paths ||
+      data.mapBoundary;
+    const parts = getPolygonParts(pathsToFit);
+    if (!parts.length) return;
+
+    const bounds = new data.google.maps.LatLngBounds();
+    parts.forEach((ring) => {
+      ring.forEach((coord) => {
+        if (coord?.lat != null && coord?.lng != null) {
+          bounds.extend(new data.google.maps.LatLng(coord.lat, coord.lng));
+        }
+      });
+    });
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, 40);
+    }
+  }, [gridBounds, newBufferdata, data.paths, data.mapBoundary, data.mapZoomOut, data.google, heatMapInstance]);
+
+  // Pre-9c263ff grid: fixed STEP_SIZE, clip cells to boundary (no full-ring fills)
   const generateGrid = useMemo(() => {
     const polygons = [];
-    const { latMin, latMax, lngMin, lngMax } = gridBounds;
-    if (latMin === 0 || !maxValue) return [];
+    if (!gridBounds || !maxValue) {
+      return { elements: [], count: 0 };
+    }
 
+    const { latMin, latMax, lngMin, lngMax } = gridBounds;
     const boundary = (newBufferdata && newBufferdata.length > 0) ? newBufferdata : data.paths;
-    
-    // Start at the SW corner of the cell that contains the boundary min
+    if (!boundary || !getPolygonParts(boundary).length) {
+      return { elements: [], count: 0 };
+    }
+
     const startLat = snapToGrid(latMin);
     const startLng = snapToGrid(lngMin);
 
@@ -221,19 +255,20 @@ const HeatMap = (data) => {
         const rLng = snapToGrid(lng);
         const nextLat = parseFloat((rLat + STEP_SIZE).toFixed(3));
         const nextLng = parseFloat((rLng + STEP_SIZE).toFixed(3));
-        
+
         const square = [
-          { lat: rLat, lng: rLng }, 
+          { lat: rLat, lng: rLng },
           { lat: nextLat, lng: rLng },
-          { lat: nextLat, lng: nextLng }, 
+          { lat: nextLat, lng: nextLng },
           { lat: rLat, lng: nextLng },
           { lat: rLat, lng: rLng }
         ];
 
-        const cornersInside = square.filter(p => isPointInPolygon(p, boundary));
+        const cornersInside = square.filter((p) => isPointInPolygon(p, boundary));
         if (cornersInside.length === 0) continue;
 
-        let finalPaths = (cornersInside.length < square.length) ? clipPolygon(square, boundary) : square;
+        const finalPaths =
+          cornersInside.length < square.length ? clipPolygon(square, boundary) : square;
         if (finalPaths.length < 3) continue;
 
         const latLngKey = `${rLat}X${rLng}`;
@@ -249,10 +284,10 @@ const HeatMap = (data) => {
             strokeWeight={0.35}
             fillColor={color}
             fillOpacity={fillOpacity}
-            onMouseover={() => setHoveredCoords({ 
-                lat: rLat, 
-                lng: rLng, 
-                latLngString: `${rLat} X ${rLng} & ${normalized}%` 
+            onMouseover={() => setHoveredCoords({
+                lat: rLat,
+                lng: rLng,
+                latLngString: `${rLat} X ${rLng} & ${normalized}%`
             })}
             onMouseout={() => setHoveredCoords(null)}
             zIndex={100}
@@ -261,9 +296,14 @@ const HeatMap = (data) => {
         count++;
       }
     }
-    if (data.setPolygonsCount) data.setPolygonsCount(count);
-    return polygons;
+    return { elements: polygons, count };
   }, [gridBounds, maxValue, uniqueIdentifiersCount, newBufferdata, data.paths]);
+
+  // Avoid setState-during-render on the parent
+  useEffect(() => {
+    setPolygonCount(generateGrid.count);
+    if (data.setPolygonsCount) data.setPolygonsCount(generateGrid.count);
+  }, [generateGrid.count]);
 
   useEffect(() => {
     const map = heatMapInstanceRef.current;
@@ -275,8 +315,32 @@ const HeatMap = (data) => {
     );
   }, [mapBaseLayer, data.google]);
 
+  // Parent is relative+sized; google-maps-react Map container must stay absolute to fill it
+  const mapParentStyle = {
+    position: 'relative',
+    width: '100%',
+    height: '70vh',
+  };
+  const mapContainerStyle = {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+  };
+  const mapStyle = {
+    width: '100%',
+    height: '100%',
+  };
+
+  if (!data.google) {
+    return (
+      <div className="map-container relative flex justify-center items-center h-[70vh] w-[91vw] md:w-[70vw] bg-gray-100">
+        <span className="text-gray-500 text-sm">Loading map…</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="map-container relative flex justify-between items-start h-[70vh] w-[91vw] md:w-[70vw]">
+    <div className="map-container relative h-[70vh] w-[91vw] md:w-[70vw]">
       {!data.hideBaseLayerToggle && (
         <BaseLayerToggle
           value={mapBaseLayer}
@@ -285,95 +349,111 @@ const HeatMap = (data) => {
         />
       )}
       <MapScaleBar map={heatMapInstance} />
-      {gridBounds.latMin !== 0 && (
-        <Map
-          google={data.google}
-          mapType={mapBaseLayer}
-          initialCenter={{ lat: (gridBounds.latMin + gridBounds.latMax) / 2, lng: (gridBounds.lngMin + gridBounds.lngMax) / 2 }}
-          onReady={(mapProps, map) => {
-            heatMapInstanceRef.current = map;
-            restrictGoogleMapToIndia(map);
-            setHeatMapInstance(map);
-            if (typeof data.onMapInstance === 'function') data.onMapInstance(map);
-            if (data.google?.maps?.MapTypeId) {
-              map.setMapTypeId(
-                mapBaseLayer === 'hybrid'
-                  ? data.google.maps.MapTypeId.HYBRID
-                  : data.google.maps.MapTypeId.ROADMAP
-              );
-            }
-            if (data.onMapReady && !data.mapZoomOut) data.onMapReady(mapProps, map);
-          }}
-          zoom={data.zoom || 7}
-          style={{ height: "70vh", width: window.innerWidth > 758 ? '70vw' : '91vw' }}
-          mapTypeControl={false}
-          streetViewControl={false}
-          fullscreenControl={false}
-          scaleControl={false}
-          clickableIcons={false}
-          styles={[
-            { featureType: "poi", stylers: [{ visibility: "off" }] },
-            { featureType: "transit", stylers: [{ visibility: "off" }] },
-            {
-              featureType: "road",
-              elementType: "labels.icon",
-              stylers: [{ visibility: "off" }],
-            },
-          ]}
-        >
-          {generateGrid}
-          
-          {data.mapBoundary && (
-            data.isLine ? (
-              <Polyline
-                key="heatmap-boundary-line"
-                path={data.mapBoundary}
-                strokeColor="#0000FF"
-                strokeWeight={2.5}
-                strokeOpacity={1.0}
-                zIndex={150}
-              />
-            ) : (
-              getPolygonParts(data.mapBoundary).map((part, index) => (
-                <Polygon
-                  key={`heatmap-boundary-poly-${index}`}
-                  paths={part}
+      {gridBounds ? (
+        <div style={mapParentStyle}>
+          <Map
+            google={data.google}
+            mapType={mapBaseLayer}
+            containerStyle={mapContainerStyle}
+            initialCenter={{
+              lat: (gridBounds.latMin + gridBounds.latMax) / 2,
+              lng: (gridBounds.lngMin + gridBounds.lngMax) / 2,
+            }}
+            onReady={(mapProps, map) => {
+              heatMapInstanceRef.current = map;
+              restrictGoogleMapToIndia(map);
+              setHeatMapInstance(map);
+              if (typeof data.onMapInstance === 'function') data.onMapInstance(map);
+              if (data.google?.maps?.MapTypeId) {
+                map.setMapTypeId(
+                  mapBaseLayer === 'hybrid'
+                    ? data.google.maps.MapTypeId.HYBRID
+                    : data.google.maps.MapTypeId.ROADMAP
+                );
+              }
+              if (data.onMapReady && !data.mapZoomOut) data.onMapReady(mapProps, map);
+            }}
+            zoom={data.zoom || 7}
+            style={mapStyle}
+            mapTypeControl={false}
+            streetViewControl={false}
+            fullscreenControl={false}
+            scaleControl={false}
+            clickableIcons={false}
+            styles={[
+              { featureType: "poi", stylers: [{ visibility: "off" }] },
+              { featureType: "transit", stylers: [{ visibility: "off" }] },
+              {
+                featureType: "road",
+                elementType: "labels.icon",
+                stylers: [{ visibility: "off" }],
+              },
+            ]}
+          >
+            {generateGrid.elements}
+
+            {data.mapBoundary && (
+              data.isLine ? (
+                <Polyline
+                  key="heatmap-boundary-line"
+                  path={Array.isArray(data.mapBoundary[0]) && data.mapBoundary[0]?.lat == null
+                    ? data.mapBoundary.flat()
+                    : data.mapBoundary}
                   strokeColor="#0000FF"
-                  strokeWeight={2}
-                  fillOpacity={0}
+                  strokeWeight={2.5}
+                  strokeOpacity={1.0}
                   zIndex={150}
                 />
-              ))
-            )
-          )}
+              ) : (
+                getPolygonParts(data.mapBoundary).map((part, index) => (
+                  <Polygon
+                    key={`heatmap-boundary-poly-${index}`}
+                    paths={part}
+                    strokeColor="#0000FF"
+                    strokeWeight={2}
+                    fillOpacity={0}
+                    zIndex={150}
+                  />
+                ))
+              )
+            )}
 
-          {newBufferdata &&
-            getPolygonParts(newBufferdata).map((part, index) => (
-              <Polygon
-                key={`heatmap-buffer-${index}`}
-                paths={part}
-                strokeColor="#4F9BC0"
-                strokeWeight={1.5}
-                fillOpacity={0}
-                zIndex={151}
-              />
-            ))}
-          
-          <InfoWindow 
-            visible={!!hoveredCoords?.latLngString} 
-            position={{ lat: Number(hoveredCoords?.lat), lng: Number(hoveredCoords?.lng) }}
-          >
-            <div style={{ zIndex: '1000', color: '#000' }}>
-              <p>{hoveredCoords?.latLngString}</p>
-            </div>
-          </InfoWindow>
-        </Map>
+            {newBufferdata &&
+              getPolygonParts(newBufferdata).map((part, index) => (
+                <Polygon
+                  key={`heatmap-buffer-${index}`}
+                  paths={part}
+                  strokeColor="#4F9BC0"
+                  strokeWeight={1.5}
+                  fillOpacity={0}
+                  zIndex={151}
+                />
+              ))}
+
+            <InfoWindow
+              visible={!!hoveredCoords?.latLngString}
+              position={{ lat: Number(hoveredCoords?.lat), lng: Number(hoveredCoords?.lng) }}
+            >
+              <div style={{ zIndex: '1000', color: '#000' }}>
+                <p>{hoveredCoords?.latLngString}</p>
+              </div>
+            </InfoWindow>
+          </Map>
+        </div>
+      ) : (
+        <div className="w-full h-[70vh] flex items-center justify-center bg-gray-50 border border-dashed border-gray-300">
+          <span className="text-gray-500 text-sm">
+            {polygonCount === 0 ? 'Waiting for region boundary…' : 'Preparing heatmap…'}
+          </span>
+        </div>
       )}
     </div>
   );
 };
 
+// Keep HOC export for any standalone usage; Report should pass google from its own wrapper.
 export default GoogleApiWrapper({
   apiKey: process.env.REACT_APP_API_KEY,
 })(HeatMap);
 
+export { HeatMap as HeatMapView };

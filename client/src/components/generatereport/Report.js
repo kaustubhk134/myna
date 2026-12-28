@@ -32,7 +32,7 @@ import ReoprtSkeleton from "./ReoprtSkeleton";
 import TableForEffortVariables from "./reportcomponents/TableForEffortVariables";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { calculateCentroid, calculateZoom, createTrackMiddlewareForPdfGenerate } from "./helpers/helperFunctions";
-import CustomHeatMap from '../HeatMap';
+import { HeatMapView as CustomHeatMap } from '../HeatMap';
 import Chart from "./BarChart";
 import * as turf from '@turf/turf';
 import BaseLayerToggle from "./BaseLayerToggle";
@@ -48,6 +48,21 @@ import LanguageSwitcher from "../LanguageSwitcher";
 import { normalizeLanguage } from "../../i18n";
 import { restrictGoogleMapToIndia } from "../../config/indiaBounds";
 
+const PdfBirdSilhouette = () => (
+  <svg viewBox="0 0 48 28" aria-hidden="true">
+    <g className="wing-up">
+      <path d="M8 14 C14 4, 22 2, 28 10 L22 14 Z" fill="currentColor" opacity="0.9" />
+    </g>
+    <g className="wing-down">
+      <path d="M8 14 C14 24, 22 26, 28 18 L22 14 Z" fill="currentColor" opacity="0.75" />
+    </g>
+    <path
+      d="M26 13 C30 10, 36 10, 42 12 C36 15, 30 16, 26 15 Z"
+      fill="currentColor"
+    />
+    <circle cx="40.5" cy="11.5" r="1.2" fill="currentColor" />
+  </svg>
+);
 
 // import { position } from "html2canvas/dist/types/css/property-descriptors/position";
 function Report(props) {
@@ -98,9 +113,6 @@ function Report(props) {
       : selectedState
         ? displayState(selectedState, activeLang)
         : reportName;
-
-  const showDistrictBoundary = !selectedLocality;
-
 
   const isTablet = useMediaQuery({ minWidth: 106, maxWidth: 624 });
   const monthNames = [
@@ -176,22 +188,26 @@ function Report(props) {
   }, [allYearsCount]);
 
   useEffect(() => {
-    if (completeListOfSpeciesGi.length > 0) {
-      // console.log("completeListOfSpeciesGi.length",completeListOfSpeciesGi.length)
+    // Only array payloads with rows unlock the heatmap (error objects must not crash .length)
+    if (Array.isArray(completeListOfSpeciesGi) && completeListOfSpeciesGi.length > 0) {
       setShowHeatMap(true);
+    } else {
+      setShowHeatMap(false);
     }
   }, [completeListOfSpeciesGi])
 
 
   const downloadPdfProgress = {
     "Download Pdf": "w-[0%]",
+    "Preparing report...": "w-[10%]",
     "Creating Layout..": "w-[20%]",
     "Gathering Data...": "w-[30%]",
     "Creating Tables...": "w-[50%]",
     "Writing Images...": "w-[60%]",
     "Almost Done...": "w-[70%]",
+    "Please wait...": "w-[80%]",
     "Download will begin shortly...": "w-[90%]",
-    Completed: "w[100%]",
+    Completed: "w-[100%]",
   };
   const today = new Date();
   const formattedDate =
@@ -369,70 +385,54 @@ function Report(props) {
 
   const hasPath = (path) => Array.isArray(path) && path.length > 0;
 
-  // Stable path conversion — depend on `boundary` so we don't rebuild every render
-  const { boundaryData, boundaryMultiPolygonPaths, geographyBoundaryPaths, formattedData } =
+  // Stable geography paths from Choose Geography district/state GeoJSON
+  const { boundaryData, boundaryMultiPolygonPaths, formattedData, geographyBoundaryPaths } =
     useMemo(() => {
       const geometry = boundary?.features?.[0]?.geometry;
       if (!geometry) {
         return {
           boundaryData: null,
           boundaryMultiPolygonPaths: null,
-          geographyBoundaryPaths: null,
           formattedData: null,
+          geographyBoundaryPaths: null,
         };
       }
 
-      // Downsample very dense district rings so Google Maps reliably paints them
-      const toLatLngRing = (ring) => {
-        if (!Array.isArray(ring) || ring.length < 3) return null;
-        const step = ring.length > 1200 ? Math.ceil(ring.length / 800) : 1;
-        const simplified = [];
-        for (let i = 0; i < ring.length; i += step) {
-          const pt = ring[i];
-          if (!Array.isArray(pt) || pt.length < 2) continue;
-          const lng = Number(pt[0]);
-          const lat = Number(pt[1]);
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-          simplified.push({ lat, lng });
-        }
-        // Ensure ring is closed for Polygon rendering
-        if (simplified.length >= 3) {
-          const first = simplified[0];
-          const last = simplified[simplified.length - 1];
-          if (first.lat !== last.lat || first.lng !== last.lng) {
-            simplified.push({ ...first });
-          }
-        }
-        return simplified.length >= 4 ? simplified : null;
-      };
-
-      if (geometry.type === "Polygon") {
-        const ring = toLatLngRing(geometry.coordinates?.[0]);
+      if (geometry.type === "Polygon" && geometry.coordinates?.[0]?.length) {
+        const ring = geometry.coordinates[0].map(([lng, lat]) => ({
+          lat: Number(lat),
+          lng: Number(lng),
+        }));
         return {
           boundaryData: ring,
           boundaryMultiPolygonPaths: null,
-          geographyBoundaryPaths: ring,
           formattedData: null,
+          geographyBoundaryPaths: ring,
         };
       }
 
       if (geometry.type === "MultiPolygon") {
         const parts = (geometry.coordinates || [])
-          .map((polygon) => toLatLngRing(polygon?.[0]))
-          .filter(Boolean);
+          .map((polygon) =>
+            polygon?.[0]?.map(([lng, lat]) => ({
+              lat: Number(lat),
+              lng: Number(lng),
+            }))
+          )
+          .filter((path) => path?.length);
         return {
           boundaryData: null,
-          boundaryMultiPolygonPaths: parts.length ? parts : null,
+          boundaryMultiPolygonPaths: parts,
+          formattedData: parts,
           geographyBoundaryPaths: parts.length === 1 ? parts[0] : null,
-          formattedData: parts.length ? parts : null,
         };
       }
 
       return {
         boundaryData: null,
         boundaryMultiPolygonPaths: null,
-        geographyBoundaryPaths: null,
         formattedData: null,
+        geographyBoundaryPaths: null,
       };
     }, [boundary]);
 
@@ -523,11 +523,8 @@ function Report(props) {
   // This will be triggered when the map is loaded
   const onMapReady = (mapProps, map) => {
     const dataToUse =
-      (showDistrictBoundary &&
-        (boundaryData ||
-          (boundaryMultiPolygonPaths?.length
-            ? boundaryMultiPolygonPaths
-            : null))) ||
+      (hasPath(boundaryData) && boundaryData) ||
+      (boundaryMultiPolygonPaths?.length ? boundaryMultiPolygonPaths : null) ||
       uploadedMultiPolygonPaths ||
       convertedData ||
       (!isEditedMultiPolygon ? editedData : null) ||
@@ -541,119 +538,76 @@ function Report(props) {
     }
   };
 
-  const geographyBoundaryOverlaysRef = useRef([]);
-  const boundaryRef = useRef(boundary);
-  boundaryRef.current = boundary;
-
-  const clearGeographyBoundaryOverlays = () => {
-    geographyBoundaryOverlaysRef.current.forEach((overlay) => {
-      try {
-        if (overlay?.setMap) overlay.setMap(null);
-      } catch (_) {
-        /* ignore */
-      }
-    });
-    geographyBoundaryOverlaysRef.current = [];
-    const map = reportMapInstanceRef.current;
-    if (map?.data) {
-      try {
-        const toRemove = [];
-        map.data.forEach((feature) => toRemove.push(feature));
-        toRemove.forEach((feature) => map.data.remove(feature));
-      } catch (_) {
-        /* ignore */
-      }
-    }
-  };
-
-  const drawGeographyBoundaryOnMap = (map) => {
-    if (!map || !props.google?.maps) return false;
-    clearGeographyBoundaryOverlays();
-
-    const geojson = boundaryRef.current;
-    const geometry = geojson?.features?.[0]?.geometry;
-    if (!geometry) return false;
-
-    // Prefer Data layer — handles Polygon / MultiPolygon GeoJSON directly
-    try {
-      map.data.setStyle({
-        strokeColor: "#2563EB",
-        strokeOpacity: 1,
-        strokeWeight: 3,
-        fillColor: "#2563EB",
-        fillOpacity: 0.08,
-        zIndex: 150,
-        clickable: false,
-      });
-      map.data.addGeoJson(
-        geojson.type === "FeatureCollection"
-          ? geojson
-          : { type: "FeatureCollection", features: [geojson] }
-      );
-
-      const bounds = new props.google.maps.LatLngBounds();
-      map.data.forEach((feature) => {
-        feature.getGeometry()?.forEachLatLng?.((latLng) => bounds.extend(latLng));
-      });
-      if (!mapZoomOut && !bounds.isEmpty()) {
-        map.fitBounds(bounds, 40);
-      }
-      return true;
-    } catch (err) {
-      console.warn("Data-layer boundary failed, falling back to Polygon:", err);
-    }
-
-    // Fallback: native Polygon overlays from memoized paths
-    const parts = hasPath(boundaryData)
-      ? [boundaryData]
-      : boundaryMultiPolygonPaths?.length
-        ? boundaryMultiPolygonPaths
-        : [];
-    if (!parts.length) return false;
-
-    parts.forEach((path) => {
-      const poly = new props.google.maps.Polygon({
-        paths: path,
-        strokeColor: "#2563EB",
-        strokeOpacity: 1,
-        strokeWeight: 3,
-        fillColor: "#2563EB",
-        fillOpacity: 0.08,
-        zIndex: 150,
-        clickable: false,
-        map,
-      });
-      geographyBoundaryOverlaysRef.current.push(poly);
-    });
-    const bounds = getBoundsForPolygon(parts.length === 1 ? parts[0] : parts);
-    if (!mapZoomOut && bounds && !bounds.isEmpty()) {
-      map.fitBounds(bounds, 40);
-    }
-    return true;
-  };
-
   const onReportMapReady = (mapProps, map) => {
     reportMapInstanceRef.current = map;
     restrictGoogleMapToIndia(map);
     setReportMapInstance(map);
     applyMapBaseLayer(map);
-    const drewBoundary = drawGeographyBoundaryOnMap(map);
-    if (!drewBoundary && !mapZoomOut) onMapReady(mapProps, map);
+    if (!mapZoomOut) onMapReady(mapProps, map);
   };
 
-  // Re-draw when boundary GeoJSON arrives/changes after the map is ready
+  // Draw geography boundary with native Polyline (always visible stroke).
+  const nativeBoundaryOverlaysRef = useRef([]);
   useEffect(() => {
     const map = reportMapInstanceRef.current;
-    if (!map) return undefined;
-    drawGeographyBoundaryOnMap(map);
-    return () => clearGeographyBoundaryOverlays();
-  }, [boundary, reportMapInstance, props.google]);
+    const googleMaps = props.google?.maps;
+    nativeBoundaryOverlaysRef.current.forEach((overlay) => overlay.setMap(null));
+    nativeBoundaryOverlaysRef.current = [];
+
+    if (!map || !googleMaps) return undefined;
+
+    const parts = hasPath(boundaryData)
+      ? [boundaryData]
+      : boundaryMultiPolygonPaths?.length
+        ? boundaryMultiPolygonPaths
+        : [];
+
+    if (!parts.length) return undefined;
+
+    parts.forEach((path) => {
+      const closed =
+        path.length > 1 &&
+        (path[0].lat !== path[path.length - 1].lat ||
+          path[0].lng !== path[path.length - 1].lng)
+          ? [...path, path[0]]
+          : path;
+
+      const outline = new googleMaps.Polyline({
+        path: closed,
+        strokeColor: "#2563EB",
+        strokeOpacity: 1,
+        strokeWeight: 3,
+        zIndex: 200,
+        clickable: false,
+        map,
+      });
+      nativeBoundaryOverlaysRef.current.push(outline);
+    });
+
+    const bounds = getBoundsForPolygon(parts.length === 1 ? parts[0] : parts);
+    if (!mapZoomOut && bounds && !bounds.isEmpty()) {
+      map.fitBounds(bounds, 40);
+    }
+
+    return () => {
+      nativeBoundaryOverlaysRef.current.forEach((overlay) => overlay.setMap(null));
+      nativeBoundaryOverlaysRef.current = [];
+    };
+  }, [
+    boundaryData,
+    boundaryMultiPolygonPaths,
+    reportMapInstance,
+    mapZoomOut,
+    props.google,
+  ]);
 
   // Re-fit when upload/draw paths arrive after the map has already mounted
   useEffect(() => {
     const map = reportMapInstanceRef.current;
     if (!map || mapZoomOut || !props.google) return;
-    if (boundary?.features?.[0]?.geometry) return;
+    if (hasPath(boundaryData) || boundaryMultiPolygonPaths?.length) {
+      return;
+    }
     const dataToUse =
       uploadedMultiPolygonPaths ||
       convertedData ||
@@ -668,7 +622,8 @@ function Report(props) {
       }
     }
   }, [
-    boundary,
+    boundaryData,
+    boundaryMultiPolygonPaths,
     convertedData,
     editedData,
     uploadedMultiPolygonPaths,
@@ -691,90 +646,89 @@ function Report(props) {
     if (changeLayoutForReport) {
       window.dispatchEvent(new Event('resize'));
       delayTimeout = setTimeout(async () => {
-        // Keep the preview basemap (Map | Satellite) for PDF screenshots
-        applyMapBaseLayer(reportMapInstanceRef.current);
-        applyMapBaseLayer(heatMapInstanceRef.current);
-        await Promise.all([
-          waitForMapTiles(reportMapInstanceRef.current),
-          waitForMapTiles(heatMapInstanceRef.current),
-        ]);
-        if (cancelled) return;
+        try {
+          // Keep the preview basemap (Map | Satellite) for PDF screenshots
+          applyMapBaseLayer(reportMapInstanceRef.current);
+          applyMapBaseLayer(heatMapInstanceRef.current);
+          await Promise.all([
+            waitForMapTiles(reportMapInstanceRef.current),
+            waitForMapTiles(heatMapInstanceRef.current),
+          ]);
+          if (cancelled) return;
 
-        createTrackMiddlewareForPdfGenerate(mediumForReport)
+          createTrackMiddlewareForPdfGenerate(mediumForReport)
 
-        handleDownloadPdf(
-          PrintScreen,
-          otherScreen,
-          chartRef,
-          heatmapRef,
-          mostCommonSpeciesDiv,
-          seasonalChartDiv,
-          header,
-          footer,
-          getDataForIucnRedListTable,
-          getDataForEndemicSpeciesTable,
-          getDataForWaterbirdCongregation,
-          completeListOfSpecies,
-          selectedState,
-          selectedCounty,
-          getHotspotAreas,
-          setPdfDownloadStatus,
-          setChangeLayoutForReport,
-          reportName,
-          formattedDate,
-          Group86,
-          Group_26,
-          Layer_1,
-          Layer_2,
-          whiteLogo,
-          India,
-          NT_Logo,
-          EN_Logo,
-          CR_Logo,
-          VU_Logo,
-          getCountByScientificName?.indiaEndemic,
-          getCountByScientificName?.scheduleI,
-          getCountByScientificName?.soibHighPriority,
-          getCountByScientificName?.iucnRedList,
-          getCountByScientificName?.migrate,
-          getCountByScientificName?.total,
-          getCountByScientificName?.cmsAppendixSpecies,
-          getCountByScientificName?.citesAppendixSpecies,
-          getCountByScientificName?.soibConservationConcernSpecies,
-          getCountByScientificName?.iucnRedListCategoriesCount
-            ? getCountByScientificName?.iucnRedListCategoriesCount[
-            "Near Threatened"
-            ]
-            : 0,
-          getCountByScientificName?.iucnRedListCategoriesCount
-            ? getCountByScientificName?.iucnRedListCategoriesCount["Vulnerable"]
-            : 0,
-          getCountByScientificName?.iucnRedListCategoriesCount
-            ? getCountByScientificName?.iucnRedListCategoriesCount["Endangered"]
-            : 0,
-          getCountByScientificName?.iucnRedListCategoriesCount
-            ? getCountByScientificName?.iucnRedListCategoriesCount[
-            "Critically Endangered"
-            ]
-            : 0,
-          getEffortDetails,
-          getSoibConcernStatus,
-          startDate,
-          endDate,
-          getSeasonalChartData,
-          getReportLabels(normalizeLanguage(i18n.resolvedLanguage || i18n.language)),
-          normalizeLanguage(i18n.resolvedLanguage || i18n.language),
-          (() => {
-            const lang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
-            return selectedLocality
-              ? displayLocality(selectedLocality, lang)
-              : selectedCounty
-                ? displayDistrict(selectedCounty, lang)
-                : selectedState
-                  ? displayState(selectedState, lang)
-                  : reportName;
-          })()
-        );
+          await handleDownloadPdf(
+            PrintScreen,
+            otherScreen,
+            chartRef,
+            heatmapRef,
+            mostCommonSpeciesDiv,
+            seasonalChartDiv,
+            header,
+            footer,
+            getDataForIucnRedListTable,
+            getDataForEndemicSpeciesTable,
+            getDataForWaterbirdCongregation,
+            completeListOfSpecies,
+            selectedState,
+            selectedCounty,
+            getHotspotAreas,
+            setPdfDownloadStatus,
+            setChangeLayoutForReport,
+            reportName,
+            formattedDate,
+            Group86,
+            Group_26,
+            Layer_1,
+            Layer_2,
+            whiteLogo,
+            India,
+            NT_Logo,
+            EN_Logo,
+            CR_Logo,
+            VU_Logo,
+            getCountByScientificName?.indiaEndemic,
+            getCountByScientificName?.scheduleI,
+            getCountByScientificName?.soibHighPriority,
+            getCountByScientificName?.iucnRedList,
+            getCountByScientificName?.migrate,
+            getCountByScientificName?.total,
+            getCountByScientificName?.cmsAppendixSpecies,
+            getCountByScientificName?.citesAppendixSpecies,
+            getCountByScientificName?.soibConservationConcernSpecies,
+            getCountByScientificName?.iucnRedListCategoriesCount
+              ? getCountByScientificName?.iucnRedListCategoriesCount[
+              "Near Threatened"
+              ]
+              : 0,
+            getCountByScientificName?.iucnRedListCategoriesCount
+              ? getCountByScientificName?.iucnRedListCategoriesCount["Vulnerable"]
+              : 0,
+            getCountByScientificName?.iucnRedListCategoriesCount
+              ? getCountByScientificName?.iucnRedListCategoriesCount["Endangered"]
+              : 0,
+            getCountByScientificName?.iucnRedListCategoriesCount
+              ? getCountByScientificName?.iucnRedListCategoriesCount[
+              "Critically Endangered"
+              ]
+              : 0,
+            getEffortDetails,
+            getSoibConcernStatus,
+            startDate,
+            endDate,
+            getSeasonalChartData,
+            labels,
+            activeLang,
+            localizedReportTitle
+          );
+        } catch (err) {
+          console.warn("PDF generation failed:", err);
+          if (!cancelled) {
+            setPdfDownloadStatus("Download Pdf");
+            setChangeLayoutForReport(false);
+          }
+        }
       }, 3000);
     }
     return () => {
@@ -991,36 +945,180 @@ function Report(props) {
     setNewZoom(7);
   }
 
-  const [downloadTriggered, setDownloadTriggered] = useState(false);
+  const [isPdfGenerating, setIsPdfGenerating] = useState(false);
+  const savedScrollRef = useRef({ x: 0, y: 0 });
+  const bodyStyleRef = useRef({
+    position: "",
+    top: "",
+    left: "",
+    width: "",
+    overflow: "",
+  });
 
-  const handleDownloadClick = () => {
-    setMapZoomOut(true)
-    if (otherScreen.current) {
-      otherScreen.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => {
-        triggerDownload(true);
-      }, 1000);
-      setTimeout(() => {
-        setMapZoomOut(false);
-      }, 25000);
-    } else {
-      triggerDownload(false);
+  const waitForPaint = () =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setTimeout(resolve, 40));
+      });
+    });
+
+  const forceMapRender = async (map, timeoutMs = 2000) => {
+    if (!map || !props.google?.maps?.event) return;
+    props.google.maps.event.trigger(map, "resize");
+    const center = map.getCenter?.();
+    if (center) map.setCenter(center);
+    await waitForMapTiles(map, timeoutMs);
+  };
+
+  // Freeze the page visually so no scroll motion can appear behind the modal.
+  const lockViewport = useCallback(() => {
+    savedScrollRef.current = { x: window.scrollX, y: window.scrollY };
+    bodyStyleRef.current = {
+      position: document.body.style.position,
+      top: document.body.style.top,
+      left: document.body.style.left,
+      width: document.body.style.width,
+      overflow: document.body.style.overflow,
+    };
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${savedScrollRef.current.y}px`;
+    document.body.style.left = `-${savedScrollRef.current.x}px`;
+    document.body.style.width = "100%";
+    document.body.style.overflow = "hidden";
+  }, []);
+
+  const unlockViewport = useCallback(() => {
+    const prev = bodyStyleRef.current;
+    document.body.style.position = prev.position || "";
+    document.body.style.top = prev.top || "";
+    document.body.style.left = prev.left || "";
+    document.body.style.width = prev.width || "";
+    document.body.style.overflow = prev.overflow || "";
+    window.scrollTo(savedScrollRef.current.x, savedScrollRef.current.y);
+  }, []);
+
+  const restoreScrollAndUnlock = useCallback(() => {
+    unlockViewport();
+    setMapZoomOut(false);
+    setIsPdfGenerating(false);
+  }, [unlockViewport]);
+
+  // Bring a section into the viewport WITHOUT scrolling the page: park it
+  // fixed under the opaque modal, force map tiles, then put it back.
+  const parkInViewport = (el) => {
+    if (!el?.parentNode) return () => {};
+    const rect = el.getBoundingClientRect();
+    const prev = {
+      position: el.style.position,
+      top: el.style.top,
+      left: el.style.left,
+      width: el.style.width,
+      height: el.style.height,
+      zIndex: el.style.zIndex,
+      margin: el.style.margin,
+      transform: el.style.transform,
+      pointerEvents: el.style.pointerEvents,
+    };
+
+    const placeholder = document.createElement("div");
+    placeholder.style.width = `${Math.max(rect.width, 1)}px`;
+    placeholder.style.height = `${Math.max(rect.height, 1)}px`;
+    placeholder.setAttribute("aria-hidden", "true");
+    el.parentNode.insertBefore(placeholder, el);
+
+    el.style.position = "fixed";
+    el.style.top = "0px";
+    el.style.left = "0px";
+    el.style.width = `${Math.max(rect.width, 1)}px`;
+    el.style.height = `${Math.max(rect.height, 1)}px`;
+    el.style.zIndex = "9998"; // below modal (9999)
+    el.style.margin = "0";
+    el.style.transform = "none";
+    el.style.pointerEvents = "none";
+
+    return () => {
+      el.style.position = prev.position;
+      el.style.top = prev.top;
+      el.style.left = prev.left;
+      el.style.width = prev.width;
+      el.style.height = prev.height;
+      el.style.zIndex = prev.zIndex;
+      el.style.margin = prev.margin;
+      el.style.transform = prev.transform;
+      el.style.pointerEvents = prev.pointerEvents;
+      placeholder.remove();
+    };
+  };
+
+  const prepareSectionsForCapture = async () => {
+    const warm = async (el, map) => {
+      if (!el) return;
+      const restore = parkInViewport(el);
+      try {
+        window.dispatchEvent(new Event("resize"));
+        if (map) await forceMapRender(map);
+        else await new Promise((r) => setTimeout(r, 250));
+      } finally {
+        restore();
+      }
+    };
+
+    await warm(otherScreen.current, reportMapInstanceRef.current);
+    if (showHeatMap) {
+      await warm(heatmapRef.current, heatMapInstanceRef.current);
+    }
+    await warm(chartRef.current, null);
+  };
+
+  const handleDownloadClick = async () => {
+    if (isPdfGenerating || changeLayoutForReport) return;
+    if (!getCountByScientificName?.total) return;
+
+    setIsPdfGenerating(true);
+    setPdfDownloadStatus("Preparing report...");
+    setMapZoomOut(true);
+
+    try {
+      // Paint the opaque modal first, then freeze scroll and warm maps off-UI.
+      await waitForPaint();
+      lockViewport();
+      await prepareSectionsForCapture();
+      setPdfDownloadStatus("Creating Layout..");
+      setChangeLayoutForReport(true);
+    } catch (err) {
+      console.warn("PDF prepare failed:", err);
+      setPdfDownloadStatus("Download Pdf");
+      setChangeLayoutForReport(false);
+      restoreScrollAndUnlock();
     }
   };
 
+  // After generation finishes, restore the user's scroll position quietly.
+  useEffect(() => {
+    if (
+      isPdfGenerating &&
+      !changeLayoutForReport &&
+      pdfDownloadStatus === "Download Pdf"
+    ) {
+      restoreScrollAndUnlock();
+    }
+  }, [
+    isPdfGenerating,
+    changeLayoutForReport,
+    pdfDownloadStatus,
+    restoreScrollAndUnlock,
+  ]);
 
-
-  const triggerDownload = (value) => {
-    setDownloadTriggered(value);
-    console.log('Initiating PDF download...');
-    setChangeLayoutForReport(value);
-    setTimeout(() => {
-      scrollToTop();
-    }, 1000);
-  };
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  useEffect(() => {
+    return () => {
+      const prev = bodyStyleRef.current;
+      document.body.style.position = prev.position || "";
+      document.body.style.top = prev.top || "";
+      document.body.style.left = prev.left || "";
+      document.body.style.width = prev.width || "";
+      document.body.style.overflow = prev.overflow || "";
+    };
+  }, []);
 
 
   const timeoutRef = useRef(null);
@@ -1299,8 +1397,12 @@ function Report(props) {
                         >
                           {getCountByScientificName?.total &&
                             <FileDownloadOutlinedIcon
-                              onClick={() => handleDownloadClick(true)}
-                              style={{ cursor: 'pointer' }}
+                              onClick={handleDownloadClick}
+                              style={{
+                                cursor: isPdfGenerating ? "not-allowed" : "pointer",
+                                opacity: isPdfGenerating ? 0.5 : 1,
+                                pointerEvents: isPdfGenerating ? "none" : "auto",
+                              }}
                             />
                           }
                         </Tooltip>
@@ -1517,6 +1619,7 @@ function Report(props) {
                       tooltipFrequency={t("tables.frequencyTooltip")}
                       tooltipYear={t("tables.yearLatestTooltip")}
                       includesScientificName={false}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
                   <Card className="md:mx-5 lg:mx-40 mb-4">
@@ -1531,6 +1634,7 @@ function Report(props) {
                       tooltipFrequency={t("tables.frequencyTooltip")}
                       tooltipYear={t("tables.yearLatestTooltip")}
                       includesScientificName={false}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
 
@@ -1546,6 +1650,7 @@ function Report(props) {
                       tooltipFrequency={t("tables.frequencyTooltip")}
                       tooltipYear={t("tables.yearLatestTooltip")}
                       includesScientificName={false}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
                   <Card className="md:mx-5 lg:mx-40 mb-4">
@@ -1560,6 +1665,7 @@ function Report(props) {
                       tooltipBiogeographic={t("tables.biogeographicTooltip")}
                       tooltipYear={t("tables.yearReportTooltip")}
                       includesScientificName={true}
+                      changeLayoutForReport={changeLayoutForReport}
                     />
                   </Card>
                 </div>
@@ -1677,17 +1783,17 @@ function Report(props) {
                     panControl={false}
                     rotateControl={false}
                     fullscreenControl={false}
-                    zoom={selectedLocality ? 12 : 7}
+                    zoom={7}
                     onReady={onReportMapReady}
                     initialCenter={
+                      MemoizedPolygonCenter.boundaryData ||
+                      MemoizedPolygonCenter.formattedData ||
+                      MemoizedPolygonCenter.newBufferdata ||
+                      MemoizedPolygonCenter.editedData ||
                       (localityPin && {
                         lat: localityPin.lat,
                         lng: localityPin.lng,
                       }) ||
-                      MemoizedPolygonCenter.newBufferdata ||
-                      MemoizedPolygonCenter.editedData ||
-                      (showDistrictBoundary && MemoizedPolygonCenter.boundaryData) ||
-                      (showDistrictBoundary && MemoizedPolygonCenter.formattedData) ||
                       (getHotspotAreas?.[0] && {
                         lat: getHotspotAreas[0].latitude,
                         lng: getHotspotAreas[0].longitude,
@@ -1696,11 +1802,33 @@ function Report(props) {
                     }
                     options={mapOptions}
                   >
-                    {/* 1. RENDER THE BUFFERED AREA (Always a Polygon because a buffer is an area) */}
+                    {/* Geography outline: native google.maps.Polyline in useEffect above */}
 
-
-                    {/* Geography district/state outline is drawn via map.data
-                        in drawGeographyBoundaryOnMap (more reliable than JSX Polygon). */}
+                    {/* Also render via react Polygon as a fallback (same paths) */}
+                    {hasPath(geographyBoundaryPaths) && (
+                      <Polygon
+                        paths={geographyBoundaryPaths}
+                        strokeColor="#2563EB"
+                        strokeOpacity={1.0}
+                        strokeWeight={3}
+                        fillOpacity={0.06}
+                        fillColor="#2563EB"
+                        zIndex={150}
+                      />
+                    )}
+                    {boundaryMultiPolygonPaths?.length > 1 &&
+                      boundaryMultiPolygonPaths.map((polygonPath, index) => (
+                        <Polygon
+                          key={`geography-multi-polygon-${index}`}
+                          paths={polygonPath}
+                          strokeColor="#2563EB"
+                          strokeOpacity={1.0}
+                          strokeWeight={3}
+                          fillOpacity={0.06}
+                          fillColor="#2563EB"
+                          zIndex={150}
+                        />
+                      ))}
 
                     {/* Uploaded / drawn shapes */}
                     {((!uploadedMultiPolygonPaths && hasPath(convertedData)) ||
@@ -1734,8 +1862,7 @@ function Report(props) {
                           strokeColor="#2563EB"
                           strokeOpacity={1.0}
                           strokeWeight={2.5}
-                          fillOpacity={0.08}
-                          fillColor="#2563EB"
+                          fillOpacity={0}
                           zIndex={150}
                         />
                       ))}
@@ -1757,7 +1884,14 @@ function Report(props) {
                         />
                       ))}
 
-                    {/* 4. MARKERS AND INFOWINDOWS */}
+                    {localityPin?.lat != null && localityPin?.lng != null && (
+                      <Marker
+                        key="locality-pin"
+                        position={{ lat: localityPin.lat, lng: localityPin.lng }}
+                        title={localityPin.name || "Locality"}
+                      />
+                    )}
+
                     {(capturedMarkers?.length > 0 ? capturedMarkers : getHotspotAreas).map((marker) => (
                       <Marker
                         key={marker.id || marker.localityId}
@@ -1788,30 +1922,33 @@ function Report(props) {
 
             {showHeatMap &&
               <div class='pr-0 pl-0 xsm:pr-[10px] sm:pr-[10px] xsm:pl-[10px] sm:pl-[10px]' style={{ display: polygonsCount < 1 || area <= 500 ? "block" : "block" }}>
-                <div ref={heatmapRef} className=' mt-[40rem] sm:mt-[27rem] md:mt-0 lg:mt-0 flex flex-col justify-center items-center relative'>
+                <div ref={heatmapRef} className='mt-8 sm:mt-10 md:mt-0 lg:mt-0 flex flex-col justify-center items-center relative'>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
                     <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: "24px" }}>{t("report.heatmap")}</h2>
-                    <Tooltip
-                      title="Intensity of the colour of a grid is proportional to the number of complete checklists from that grid"
-                      placement="top"
-                      arrow
-                      enterTouchDelay={0} // show immediately on tap
-                      leaveTouchDelay={4000} // stays visible for 4s
-                      PopperProps={{
-                        modifiers: [
-                          {
-                            name: 'preventOverflow',
-                            options: {
-                              boundary: 'viewport',
+                    {!changeLayoutForReport && (
+                      <Tooltip
+                        title="Intensity of the colour of a grid is proportional to the number of complete checklists from that grid"
+                        placement="top"
+                        arrow
+                        enterTouchDelay={0} // show immediately on tap
+                        leaveTouchDelay={4000} // stays visible for 4s
+                        PopperProps={{
+                          modifiers: [
+                            {
+                              name: 'preventOverflow',
+                              options: {
+                                boundary: 'viewport',
+                              },
                             },
-                          },
-                        ],
-                      }}
-                    >
-                      <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7" />
-                    </Tooltip>
+                          ],
+                        }}
+                      >
+                        <InformationCircleIcon className="cursor-help ms-1 text-yellow-500 h-7 w-7" />
+                      </Tooltip>
+                    )}
                   </div>
                   <CustomHeatMap
+                    google={props.google}
                     sethighestNumber={sethighestNumber}
                     mapZoomOut={mapZoomOut}
                     isLine={isLine}
@@ -1822,8 +1959,8 @@ function Report(props) {
                     stateName={stateName}
                     paths={
                       (selectedLocality && localityHeatPaths) ||
-                      (showDistrictBoundary &&
-                        (boundaryData || boundaryMultiPolygonPaths)) ||
+                      boundaryData ||
+                      boundaryMultiPolygonPaths ||
                       (isEditedMultiPolygon ? null : editedData) ||
                       uploadedMultiPolygonPaths ||
                       convertedData ||
@@ -1834,8 +1971,8 @@ function Report(props) {
                     bufferData={props.bufferData}
                     orgPolyCoords={props.orgPolyCoords}
                     mapBoundary={
-                      (showDistrictBoundary &&
-                        (boundaryData || boundaryMultiPolygonPaths)) ||
+                      boundaryData ||
+                      boundaryMultiPolygonPaths ||
                       uploadedMultiPolygonPaths ||
                       convertedData ||
                       (isEditedMultiPolygon ? null : editedData) ||
@@ -1888,7 +2025,7 @@ function Report(props) {
 
 
             <div ref={chartRef} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', transform: 'translateY(48px)', marginTop: !showHeatMap && getSeasonalChartData.length > 0 ? '28rem' : '6 rem', marginBottom: '6rem' }}>
-              <Chart mapZoomOut={mapZoomOut} />
+              <Chart mapZoomOut={mapZoomOut} changeLayoutForReport={changeLayoutForReport} />
             </div>
 
             <div className="p-1 lg:px-8 mt-8 text-xs lg:text-base mb-4">
@@ -1906,6 +2043,7 @@ function Report(props) {
                   <TableForEffortVariables
                     heading={t("contributions.heading")}
                     effortDetails={getEffortDetails}
+                    changeLayoutForReport={changeLayoutForReport}
                   />
                 </div>
               </Card>
@@ -1922,12 +2060,9 @@ function Report(props) {
 
         <div className="px-4 text-right gandhi-family">
           <button
-            disabled={getCountByScientificName?.total ? false : true}
-            onClick={() => {
-              // handleZoomChange();
-              setChangeLayoutForReport(true);
-            }}
-            className=" min-w-[145px] text-right mt-4  px-4 py-2 bg-white-50 outline-none border border-indigo-100 rounded text-indigo-500 font-medium hover:bg-[#DAB830] hover:text-white transition-colors duration-200"
+            disabled={!getCountByScientificName?.total || isPdfGenerating}
+            onClick={handleDownloadClick}
+            className=" min-w-[145px] text-right mt-4  px-4 py-2 bg-white-50 outline-none border border-indigo-100 rounded text-indigo-500 font-medium hover:bg-[#DAB830] hover:text-white transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {pdfDownloadStatus}
           </button>
@@ -1937,6 +2072,51 @@ function Report(props) {
       <div
         className={`top-0 transition-all ease-linear duration-100  bg-[#2e7d32] h-[10px] ${downloadPdfProgress[pdfDownloadStatus]}`}
       ></div>
+
+      {isPdfGenerating && (
+        <div
+          className="pdf-bird-overlay"
+          onWheel={(e) => e.preventDefault()}
+          onTouchMove={(e) => e.preventDefault()}
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <div className="pdf-bird-sky" aria-hidden="true">
+            <div className="pdf-bird-cloud c1" />
+            <div className="pdf-bird-cloud c2" />
+            <div className="pdf-bird-cloud c3" />
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className={`pdf-bird-flyer b${n}`}>
+                <PdfBirdSilhouette />
+              </div>
+            ))}
+          </div>
+
+          <div className="pdf-bird-card">
+            <div className="pdf-loader" aria-hidden="true">
+              <span className="pdf-loader-ring pdf-loader-ring-outer" />
+              <span className="pdf-loader-ring pdf-loader-ring-inner" />
+              <span className="pdf-loader-core" />
+            </div>
+            <div className="gandhi-family text-lg text-[#3F2E2A]">
+              Generating report…
+            </div>
+            <div className="mt-2 text-sm text-[#6B5B55]">
+              {pdfDownloadStatus === "Download Pdf"
+                ? "Please wait"
+                : pdfDownloadStatus}
+            </div>
+            <div className="pdf-bird-progress-track">
+              <div
+                className={`pdf-bird-progress-fill ${
+                  downloadPdfProgress[pdfDownloadStatus] || "w-[10%]"
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <div
         ref={footer}

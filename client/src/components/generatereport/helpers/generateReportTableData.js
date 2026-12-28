@@ -161,18 +161,24 @@ export const generateCompleteListOfSpeciesData = (data, language = "en") => {
 export const removeSpace = (previousTableYAxis) => {
   return previousTableYAxis;
 };
+
+/** A4 content cutoff (mm): below this, the next section can continue on the same page. */
+const PAGE_BREAK_Y_THRESHOLD = 225;
+const NEW_PAGE_START_Y = 40;
+
+/**
+ * Decide whether to break to a new page, or compute startY for the next section.
+ * - Default: returns boolean — true when remaining space is too small for another section.
+ * - useCase "createMargin": returns startY — NEW_PAGE_START_Y after a break, else previous finalY.
+ */
 export const addPageIfLessSpaceLeft = (previousTableYAxis, useCase) => {
-  if (useCase = "createMargin") {
-    if (previousTableYAxis > 225) {
-      return 40;
-    } else {
-      return 40;
-    }
+  const needsNewPage = previousTableYAxis > PAGE_BREAK_Y_THRESHOLD;
+
+  if (useCase === "createMargin") {
+    return needsNewPage ? NEW_PAGE_START_Y : previousTableYAxis;
   }
-  if (previousTableYAxis > 225) {
-    return true;
-  }
-  return false;
+
+  return needsNewPage;
 };
 export const generateHotspotData = (data, language = "en") => {
   try {
