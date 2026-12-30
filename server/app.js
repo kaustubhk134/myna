@@ -30,7 +30,12 @@ app.use((req, res, next) => {
 
 app.use(cookieParser());
 
-
+app.get("/", (req, res) => {
+  res.status(200).json({
+    message: "MYNA API is running",
+    status: "ok",
+  });
+});
 
 app.use("/api/users", userRoutes);
 app.use("/api/latLong", latLong);
