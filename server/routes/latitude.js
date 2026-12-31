@@ -5,10 +5,32 @@ const multer = require("multer");
 const uploadToS3 = require("../upload");
 const cacheMiddleware = require("../middlewares/cacheMiddleware");
 const { MobileAnalytics } = require("aws-sdk");
+const { enqueueReportQuery } = require("../helper/areaFilter");
 
 const router = express.Router();
 router.use(bodyParser.json());
 const upload = multer();
+
+// OLD: every report section queried the large area at the same time
+// NEW: run uploaded-area report queries one after another so a large KML
+// cannot start many full spatial scans together. No database objects change.
+router.use((req, res, next) => {
+  enqueueReportQuery(
+    () =>
+      new Promise((resolve) => {
+        // OLD: a timed-out browser closed the socket and started the next scan
+        // while the previous large-area query was still running.
+        // res.on("finish", resolve);
+        // res.on("close", resolve);
+        const done = () => resolve();
+        res.on("finish", done);
+        res.on("close", () => {
+          if (res.writableEnded) done();
+        });
+        next();
+      })
+  );
+});
 
 const cacheKeyGenerator = (req) => {
   const { start, end } = req.query;

@@ -74,6 +74,7 @@ import dayjs from 'dayjs';
 import { getAreaOfPolygon } from 'geolib';
 import { open, openDbf, openShp, read } from 'shapefile';
 import api from "../../redux/api";
+import { resetReportStatus } from "../../redux/reportStatus";
 import { useRef } from 'react';
 import { useDrawing } from "./contexts/Mapcontext";
 
@@ -322,6 +323,9 @@ function Main(props) {
     }
 
     setShowreport(true);
+    if (uploadedgeojson || newPolygon) {
+      resetReportStatus();
+    }
     GET_COUNT_BY_SCIENTIFIC_NAME(
       uploadedgeojson || newPolygon
         ? formData
@@ -1229,6 +1233,8 @@ function Main(props) {
           dataForMap={uploadedgeojson}
           setFinaldata={setFinaldata}
           setShowreport={setShowreport}
+          onRetryReport={handleSubmit}
+          isUploadedAreaReport={Boolean(uploadedgeojson || newPolygon)}
           setReportName={setReportName}
           setUploadedgeojson={setUploadedgeojson}
           setNewPolygon={handleSetNewPolygon}

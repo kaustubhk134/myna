@@ -1,4 +1,5 @@
 const express = require("express");
+// Uploaded-area reports reuse one shared polygon scan.
 const db = require("./config/db");
 const userRoutes = require("./routes/router");
 const latLong = require("./routes/latitude");
@@ -44,7 +45,15 @@ app.use("/shape", shape);
 
 
 db.sync().then(() => {
-  app.listen(3001, () => {
+  // OLD: app.listen(3001, () => {
+  //   console.log("Server running on port 3001");
+  // });
+  // NEW: Node closes a request after 5 minutes by default. A large uploaded
+  // area can take longer than that, so keep the connection open.
+  const server = app.listen(3001, () => {
     console.log("Server running on port 3001");
   });
+  server.requestTimeout = 15 * 60 * 1000;
+  server.headersTimeout = 16 * 60 * 1000;
+  server.timeout = 15 * 60 * 1000;
 });

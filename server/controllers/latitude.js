@@ -14,6 +14,9 @@ const { constrainedMemory } = require("process");
 const moment = require('moment');
 const { getDataEndDate } = require("../helper/dataEndDate");
 const { geojsonToWkt } = require("../helper/geojsonToWkt");
+const { buildAreaFilter } = require("../helper/areaFilter");
+const { sendUploadedAreaSection } = require("../helper/uploadedAreaReport");
+const db = require("../config/db");
 
 
 function readFileAsync(filePath, encoding) {
@@ -70,6 +73,9 @@ const NAME_WITHOUT_DIGITS = `regexp_replace("eBirdScientificName", '\\d+', '', '
 
 const UserController = {
   async count1(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "count1")) return;
     const filePath = req.file.buffer;
     const fileData = filePath.toString("utf-8");
     try {
@@ -85,46 +91,51 @@ const UserController = {
       const end = req.query.end || false;
       // console.log("entered84");
 
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
       // console.log("entered104");
 
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       console.log("entered105");
       const counts = {};
       const obj = {};
@@ -185,6 +196,9 @@ const UserController = {
   },
 
   async count2(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "count2")) return;
     const filePath = req.file.buffer;
     const fileData = filePath.toString("utf-8");
     try {
@@ -199,45 +213,50 @@ const UserController = {
       const start = req.query.start || false;
       const end = req.query.end || false;
 
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
 
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       const counts = {};
       const obj = {};
       // OLD: one query per count
@@ -344,6 +363,9 @@ const UserController = {
   },
 
   async count3(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "count3")) return;
     const filePath = req.file.buffer;
     const fileData = filePath.toString("utf-8");
 
@@ -361,46 +383,51 @@ const UserController = {
       const end = req.query.end || false;
 
       // Create conditions for geographic filter
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
 
       // Add date filter if `start` and `end` are provided
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
 
       // OLD: one query per count, run in parallel
       // // Perform queries sequentially and build the response
@@ -660,6 +687,9 @@ const UserController = {
  
 
   async graph(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "graph")) return;
     const fileData = req.file.buffer.toString("utf-8");
     const geojson = JSON.parse(fileData);
   
@@ -684,41 +714,51 @@ const UserController = {
     const endYear = endMoment.year();
   
     try {
+      // OLD: loaded every matching observation into Node, then found first years in JS
+      // const allData = await Kinnaur.findAll({
+      //   attributes: ['eBirdScientificName', 'observationDate'],
+      //   where: {
+      //     category: ["species", "issf", "domestic"],
+      //     eBirdScientificName: { [Op.not]: null },
+      //     [Op.and]: [
+      //       Sequelize.where(
+      //         Sequelize.fn(
+      //           "ST_Within",
+      //           Sequelize.col("geom"),
+      //           Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      //         ),
+      //         true
+      //       )
+      //     ]
+      //   },
+      //   raw: true
+      // });
+      // NEW: one row per species, using the shared area filter
+      const arr1 = buildAreaFilter(polygonText, start, end);
       const allData = await Kinnaur.findAll({
-        attributes: ['eBirdScientificName', 'observationDate'],
+        attributes: [
+          "eBirdScientificName",
+          [Sequelize.fn("MIN", Sequelize.col("samplingEventDate")), "firstSeen"],
+        ],
         where: {
           category: ["species", "issf", "domestic"],
           eBirdScientificName: { [Op.not]: null },
-          [Op.and]: [
-            Sequelize.where(
-              Sequelize.fn(
-                "ST_Within",
-                // OLD: built the point from longitude/latitude for each row
-                // Sequelize.fn(
-                //   "ST_SetSRID",
-                //   Sequelize.fn("ST_MakePoint", Sequelize.col("longitude"), Sequelize.col("latitude")),
-                //   4326
-                // ),
-                // NEW: use the stored, indexed geom column
-                Sequelize.col("geom"),
-                Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-              ),
-              true
-            )
-          ]
+          [Op.and]: arr1,
         },
-        raw: true
+        group: ["eBirdScientificName"],
+        raw: true,
       });
-  
+
       const firstSeenMap = new Map();
-  
-      for (const { eBirdScientificName, observationDate } of allData) {
+
+      for (const { eBirdScientificName, firstSeen } of allData) {
         // OLD: the database returned DD-MM-YYYY
         // const parsed = moment(observationDate, 'DD-MM-YYYY', true);
         // NEW: the database returns YYYY-MM-DD
-        const parsed = moment(observationDate, 'YYYY-MM-DD', true);
+        // const parsed = moment(observationDate, 'YYYY-MM-DD', true);
+        const parsed = moment(firstSeen);
         if (!parsed.isValid()) continue;
-  
+
         const year = parsed.year();
         if (year >= 1900) {
           const current = firstSeenMap.get(eBirdScientificName);
@@ -758,6 +798,9 @@ const UserController = {
   
   
   async soibConcernStatus(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "soibConcernStatus")) return;
     const filePath = req.file.buffer;
     try {
       const fileData = filePath.toString("utf-8");
@@ -766,44 +809,49 @@ const UserController = {
       const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       // OLD: fetched every list and sighting, then counted them here
       // const groupIdentifier = await Kinnaur.findAll({
       //   attributes: [
@@ -1074,6 +1122,9 @@ const UserController = {
   },
 
   async iucnRedListSpeicies(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "iucnRedListSpeicies")) return;
     const filePath = req.file.buffer;
     try {
       const fileData = filePath.toString("utf-8");
@@ -1088,44 +1139,49 @@ const UserController = {
       };
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       // OLD: fetched every list and sighting, then counted them here
       // const groupIdentifier = await Kinnaur.findAll({
       //   attributes: [
@@ -1386,6 +1442,9 @@ const UserController = {
     }
   },
   async endemincSpecies(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "endemincSpecies")) return;
     try {
       const filePath = req.file.buffer;
       const fileData = filePath.toString("utf-8");
@@ -1412,44 +1471,49 @@ const UserController = {
 
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       // OLD: fetched every list and sighting, then counted them here
       // const groupIdentifier = await Kinnaur.findAll({
       //   attributes: [
@@ -1708,6 +1772,9 @@ const UserController = {
     }
   },
   async mostCommonSpecies(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "mostCommonSpecies")) return;
     try {
       const filePath = req.file.buffer;
       // Read the contents of the file
@@ -1716,44 +1783,49 @@ const UserController = {
       const polygonText = geojsonToWkt(data);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       // OLD: fetched every list and sighting, then counted them here
       // const groupIdentifier = await Kinnaur.findAll({
       //   attributes: [
@@ -1928,6 +2000,9 @@ const UserController = {
     }
   },
   async seasonalChart(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "seasonalChart")) return;
     try {
       function getMonth(dateStr) {
         const date = new Date(dateStr);
@@ -1943,68 +2018,65 @@ const UserController = {
       const polygonText = geojsonToWkt(data);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
+      // OLD: grouped every list/date row and counted months in Node
+      // const groupIdentifier = await Kinnaur.findAll({
+      //   attributes: [
+      //     "allSpeciesReported",
+      //     "observationDate",
+      //     "groupIdentifier",
+      //   ],
+      //   where: { [Op.and]: arr1 },
+      //   group: ["groupIdentifier", "allSpeciesReported", "observationDate"],
+      //   raw: true,
+      // });
+      // NEW: one row per month
       const groupIdentifier = await Kinnaur.findAll({
         attributes: [
           "allSpeciesReported",
-          "observationDate",
-          [
-            Sequelize.fn(
-              "count",
-              Sequelize.col("indiaChecklistScientificName")
-            ),
-            "count",
-          ],
-          // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
-          // [
-          //   Sequelize.literal(`
-          //       CASE
-          //         WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-          //         THEN "samplingEventIdentifier"
-          //         ELSE "groupIdentifier"
-          //       END
-          //     `),
-          //     "groupIdentifier", 
-          //   ],
-          // NEW: use the column directly
-          "groupIdentifier",
+          [Sequelize.literal('EXTRACT(MONTH FROM "samplingEventDate")'), "month"],
           [
             Sequelize.fn(
               "COUNT",
@@ -2017,54 +2089,26 @@ const UserController = {
           [Op.and]: arr1,
         },
         group: [
-            // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
-            // Sequelize.literal(`
-            // CASE
-            //   WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-            //   THEN "samplingEventIdentifier"
-            //   ELSE "groupIdentifier"
-            // END
-            // `),
-            // NEW: use the column directly
-            "groupIdentifier",
-           "allSpeciesReported", 
-           "observationDate"],
+          "allSpeciesReported",
+          Sequelize.literal('EXTRACT(MONTH FROM "samplingEventDate")'),
+        ],
         raw: true,
       });
+      // OLD: returned one row per species, list and date, then counted in Node
+      // const results1 = await Kinnaur.findAll({ ... group by groupIdentifier, observationDate ...})
+      // NEW: one row per migratory species and month
       const results1 = await Kinnaur.findAll({
         attributes: [
           "indiaChecklistScientificName",
           "indiaChecklistCommonName",
           "uniqueValue",
-          "allSpeciesReported",
-          "observationDate",
           "migratoryStatusWithinIndia",
+          [Sequelize.literal('EXTRACT(MONTH FROM "samplingEventDate")'), "month"],
           [
-            Sequelize.fn(
-              "count",
-              Sequelize.col("indiaChecklistScientificName")
+            Sequelize.literal(
+              `COUNT(DISTINCT "groupIdentifier") FILTER (WHERE "allSpeciesReported" = '1')`
             ),
             "count",
-          ],
-          // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
-          // [
-          //   Sequelize.literal(`
-          //     CASE
-          //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-          //       THEN "samplingEventIdentifier"
-          //       ELSE "groupIdentifier"
-          //     END
-          //   `),
-          //   "groupIdentifier",
-          // ],
-          // NEW: use the column directly
-          "groupIdentifier",
-          [
-            Sequelize.fn(
-              "COUNT",
-              Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
-            ),
-            "uniqueGroupCount",
           ],
         ],
         where: {
@@ -2074,20 +2118,9 @@ const UserController = {
         group: [
           "indiaChecklistScientificName",
           "indiaChecklistCommonName",
-          // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
-          // Sequelize.literal(`
-          //   CASE
-          //       WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' 
-          //       THEN "samplingEventIdentifier"
-          //       ELSE "groupIdentifier"
-          //   END
-          // `),
-          // NEW: use the column directly
-          "groupIdentifier",
           "uniqueValue",
-          "allSpeciesReported",
-          "observationDate",
           "migratoryStatusWithinIndia",
+          Sequelize.literal('EXTRACT(MONTH FROM "samplingEventDate")'),
         ],
         raw: true,
       });
@@ -2098,17 +2131,10 @@ const UserController = {
       const scientificNameCounts = {};
       results.forEach((result) => {
         const birdScientificName = result.indiaChecklistCommonName;
-        if (
-          scientificNameCounts.hasOwnProperty(birdScientificName) &&
-          result.allSpeciesReported == "1"
-        ) {
-          scientificNameCounts[birdScientificName]++;
-        } else if (
-          result.allSpeciesReported == "1" &&
-          result.indiaChecklistCommonName != null
-        ) {
-          scientificNameCounts[birdScientificName] = 1;
-        }
+        const monthCount = Number(result.count) || 0;
+        if (!birdScientificName || monthCount === 0) return;
+        scientificNameCounts[birdScientificName] =
+          (scientificNameCounts[birdScientificName] || 0) + monthCount;
       });
       const scientificNameArray = Object.entries(scientificNameCounts);
       // Sort the array in descending order based on the counts
@@ -2144,7 +2170,8 @@ const UserController = {
           // OLD: month position in DD-MM-YYYY
           // months[parseInt(result.observationDate.slice(3, 5)) - 1];
           // NEW: month position in YYYY-MM-DD
-          months[parseInt(result.observationDate.slice(5, 7)) - 1];
+          // months[parseInt(result.observationDate.slice(5, 7)) - 1];
+          months[Number(result.month) - 1];
 
         if (!birdData[birdName]) {
           birdData[birdName] = {
@@ -2154,13 +2181,12 @@ const UserController = {
           };
         }
 
-        if (result.allSpeciesReported === "1") {
-          if (!birdData[birdName].monthlyData[resultMonth]) {
-            birdData[birdName].monthlyData[resultMonth] = 1;
-          } else {
-            birdData[birdName].monthlyData[resultMonth]++;
-          }
-        }
+        // OLD: each grouped list/date row added 1
+        // if (result.allSpeciesReported === "1") {
+        //   birdData[birdName].monthlyData[resultMonth]++
+        // }
+        birdData[birdName].monthlyData[resultMonth] =
+          (birdData[birdName].monthlyData[resultMonth] || 0) + (Number(result.count) || 0);
       });
       const sortedBirdData = {};
 
@@ -2193,18 +2219,16 @@ const UserController = {
 
       // Iterate through your data and count occurrences for each month
       groupIdentifier.forEach((item) => {
-        const observationDate = new Date(item.observationDate);
-        // OLD: month position in DD-MM-YYYY
-        // const month = item.observationDate.slice(3, 5);
-        // NEW: month position in YYYY-MM-DD
-        const month = item.observationDate.slice(5, 7);
-        const year = observationDate.getFullYear();
+        // OLD: parsed observationDate text/date for the month
+        // const observationDate = new Date(item.observationDate);
+        // const month = item.observationDate.slice(5, 7);
+        const month = item.month;
         const allSpeciesReported = item.allSpeciesReported;
 
         // Check if allSpeciesReported is "1" to include it in the count
         if (allSpeciesReported === "1") {
-          const monthName = months[parseInt(month) - 1];
-          monthGroupCountMap[monthName]++;
+          const monthName = months[parseInt(month, 10) - 1];
+          monthGroupCountMap[monthName] += Number(item.uniqueGroupCount) || 0;
         }
       });
       const anyZero = Object.values(monthGroupCountMap).some(
@@ -2262,6 +2286,9 @@ const UserController = {
     }
   },
   async hotspotArea(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "hotspotArea")) return;
     const filePath = req.file.buffer;
     const fileData = filePath.toString("utf-8");
     // Parse the GeoJSON data
@@ -2270,44 +2297,49 @@ const UserController = {
       const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
      
      
       const occurrences = await Kinnaur.findAll({
@@ -2357,6 +2389,9 @@ const UserController = {
   },
 
   async completeListOfSpecies(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "completeListOfSpecies")) return;
     const filePath = req.file.buffer;
     // Read the contents of the file
     try {
@@ -2366,44 +2401,49 @@ const UserController = {
       const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       const list = await Kinnaur.findAll({
         attributes: [
           [Sequelize.literal('DISTINCT ON ("indiaChecklistScientificName") "indiaChecklistScientificName"'), 'indiaChecklistScientificName'],
@@ -2438,6 +2478,9 @@ const UserController = {
 
 
   async completeListOfSpeciesGi(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "completeListOfSpeciesGi")) return;
     const filePath = req.file.buffer;
     // Read the contents of the file
     try {
@@ -2447,47 +2490,67 @@ const UserController = {
       const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
+      // OLD: DISTINCT without grouping still scanned every complete-list row into Node
+      // const list = await Kinnaur.findAll({
+      //   attributes: [
+      //              [Sequelize.fn('DISTINCT', Sequelize.col('groupIdentifier')), 'groupIdentifier'],
+      //              'latitude',
+      //              'longitude',
+      //              'samplingEventIdentifier' 
+      //   ],
+      //   where: {
+      //     [Sequelize.Op.and]: arr1,
+      //     allSpeciesReported: "1",
+      //   },
+      //   order: [['latitude', 'ASC']] 
+      // });
+      // NEW: one row per unique list and location, which the heatmap still needs
       const list = await Kinnaur.findAll({
         attributes: [
-                   [Sequelize.fn('DISTINCT', Sequelize.col('groupIdentifier')), 'groupIdentifier'],
+                   'groupIdentifier',
                    'latitude',
                    'longitude',
                    'samplingEventIdentifier' 
@@ -2496,6 +2559,7 @@ const UserController = {
           [Sequelize.Op.and]: arr1,
           allSpeciesReported: "1",
         },
+        group: ['groupIdentifier', 'latitude', 'longitude', 'samplingEventIdentifier'],
         order: [['latitude', 'ASC']] 
       });
       const updatedList = list.map(item => {
@@ -2513,6 +2577,9 @@ const UserController = {
   },
   
   async waterBirdCongregations(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "waterBirdCongregations")) return;
     try {
       const filePath = req.file.buffer;
       const fileData = filePath.toString("utf-8");
@@ -2521,46 +2588,89 @@ const UserController = {
       const start = req.query.start || false;
       const end = req.query.end || false;
 
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
 
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end],
-            }
-          )
-        );
-      }
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end],
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
 
+      // OLD: one row per waterbird checklist, then the highest count was chosen in Node
+      // const observations = await Kinnaur.findAll({
+      //   attributes: [
+      //     "indiaChecklistScientificName",
+      //     "onePercentEstimates",
+      //     "indiaChecklistCommonName",
+      //     [
+      //       Sequelize.fn(
+      //         "MAX",
+      //         Sequelize.cast(Sequelize.col("observationCount"), "numeric")
+      //       ),
+      //       "highestCongregation",
+      //     ],
+      //     "uniqueValue",
+      //     "samplingEventIdentifier",
+      //     "observationDate",
+      //   ],
+      //   where: {
+      //     onePercentEstimates: {
+      //       [Op.and]: [{ [Op.ne]: null }, { [Op.ne]: "" }],
+      //     },
+      //     observationCount: {
+      //       [Op.ne]: "X",
+      //     },
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      //   group: [
+      //     "indiaChecklistScientificName",
+      //     "onePercentEstimates",
+      //     "indiaChecklistCommonName",
+      //     "uniqueValue",
+      //     "samplingEventIdentifier",
+      //     "observationDate",
+      //   ],
+      //   order: [[Sequelize.col("uniqueValue"), "ASC"]],
+      //   raw: true,
+      // });
+      // NEW: one row per waterbird species, with the checklist that held the highest count
       const observations = await Kinnaur.findAll({
         attributes: [
           "indiaChecklistScientificName",
@@ -2574,8 +2684,18 @@ const UserController = {
             "highestCongregation",
           ],
           "uniqueValue",
-          "samplingEventIdentifier",
-          "observationDate",
+          [
+            Sequelize.literal(
+              `(array_agg("samplingEventIdentifier" ORDER BY CAST("observationCount" AS numeric) DESC, "samplingEventIdentifier"))[1]`
+            ),
+            "samplingEventIdentifier",
+          ],
+          [
+            Sequelize.literal(
+              `(array_agg("observationDate" ORDER BY CAST("observationCount" AS numeric) DESC, "samplingEventIdentifier"))[1]`
+            ),
+            "observationDate",
+          ],
         ],
         where: {
           onePercentEstimates: {
@@ -2591,8 +2711,6 @@ const UserController = {
           "onePercentEstimates",
           "indiaChecklistCommonName",
           "uniqueValue",
-          "samplingEventIdentifier",
-          "observationDate",
         ],
         order: [[Sequelize.col("uniqueValue"), "ASC"]],
         raw: true,
@@ -2624,7 +2742,11 @@ const UserController = {
               // OLD: the value was already DD-MM-YYYY
               // observationDate: item.observationDate,
               // NEW: keep sending DD-MM-YYYY, so the screens need no change
-              observationDate: item.observationDate?.split("-").reverse().join("-"),
+              // observationDate: item.observationDate?.split("-").reverse().join("-"),
+              // Live observationDate is still DD-MM-YYYY text
+              observationDate: /^\d{4}-/.test(item.observationDate || "")
+                ? item.observationDate.split("-").reverse().join("-")
+                : item.observationDate,
             };
           }
         }
@@ -2640,6 +2762,9 @@ const UserController = {
   },
 
   async effortsDetails(req, res) {
+    // OLD: this endpoint scanned the uploaded polygon by itself
+    // NEW: reuse one shared scan of the uploaded area
+    if (await sendUploadedAreaSection(req, res, "effortsDetails")) return;
     const filePath = req.file.buffer;
     // Read the contents of the file
     try {
@@ -2649,121 +2774,83 @@ const UserController = {
       const polygonText = geojsonToWkt(geojson);
       const start = req.query.start || false;
       const end = req.query.end || false;
-      const arr1 = [
-        Sequelize.where(
-          Sequelize.fn(
-            "ST_Within",
-            // OLD: built the point from longitude/latitude for each row
-            // Sequelize.fn(
-            //   "ST_SetSRID",
-            //   Sequelize.fn(
-            //     "ST_MakePoint",
-            //     Sequelize.col("longitude"),
-            //     Sequelize.col("latitude")
-            //   ),
-            //   4326
-            // ),
-            // NEW: use the stored, indexed geom column
-            Sequelize.col("geom"),
-            Sequelize.fn("ST_GeomFromText", polygonText, 4326)
-          ),
-          true
-        ),
-      ];
-      if (start && end) {
-        arr1.push(
-          Sequelize.where(
-            // OLD: converted the text to a date on every row
-            // Sequelize.fn(
-            //   "TO_DATE",
-            //   Sequelize.col("observationDate"),
-            //   "DD-MM-YYYY"
-            // ),
-            // NEW: the column is already a date
-            Sequelize.col("observationDate"),
-            {
-              [Op.between]: [start, end], // Filter by date range
-            }
-          )
-        );
-      }
+      // OLD: spatial filter used only ST_Within on geom
+      // const arr1 = [
+      // Sequelize.where(
+      // Sequelize.fn(
+      // "ST_Within",
+      // // OLD: built the point from longitude/latitude for each row
+      // // Sequelize.fn(
+      // //   "ST_SetSRID",
+      // //   Sequelize.fn(
+      // //     "ST_MakePoint",
+      // //     Sequelize.col("longitude"),
+      // //     Sequelize.col("latitude")
+      // //   ),
+      // //   4326
+      // // ),
+      // // NEW: use the stored, indexed geom column
+      // Sequelize.col("geom"),
+      // Sequelize.fn("ST_GeomFromText", polygonText, 4326)
+      // ),
+      // true
+      // ),
+      // ];
+      // NEW: bbox + indexed geom prefilter, then the original polygon
+      const arr1 = buildAreaFilter(polygonText, start, end);
+      // OLD: date filter compared observationDate directly
+      // if (start && end) {
+      // arr1.push(
+      // Sequelize.where(
+      // // OLD: converted the text to a date on every row
+      // // Sequelize.fn(
+      // //   "TO_DATE",
+      // //   Sequelize.col("observationDate"),
+      // //   "DD-MM-YYYY"
+      // // ),
+      // // NEW: the column is already a date
+      // Sequelize.col("observationDate"),
+      // {
+      // [Op.between]: [start, end], // Filter by date range
+      // }
+      // )
+      // );
+      // }
+      // NEW: buildAreaFilter already applies the date range
       const obj = {};
-      const data = await Kinnaur.findAll({
-        attributes: ["eBirdEnglishName"],
-        where: {
-          [Sequelize.Op.and]: arr1,
-        },
-        raw: true,
-      });
-      obj.numberOfObservations = data.length;
-      const observers = await Kinnaur.findAll({
+      // OLD: loaded every matching observation into Node just to count rows
+      // const data = await Kinnaur.findAll({
+      //   attributes: ["eBirdEnglishName"],
+      //   where: {
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      //   raw: true,
+      // });
+      // obj.numberOfObservations = data.length;
+      // NEW: let the database count
+      const [effortRow] = await Kinnaur.findAll({
         attributes: [
+          [Sequelize.literal("COUNT(*)"), "observations"],
           [
             Sequelize.fn(
               "COUNT",
               Sequelize.fn("DISTINCT", Sequelize.col("samplingEventIdentifier"))
             ),
-            "count",
+            "lists",
           ],
-        ],
-        where: {
-          [Sequelize.Op.and]: arr1,
-        },
-        raw: true,
-      });
-      obj.numberOfList = observers[0].count;
-      const observation = await Kinnaur.findAll({
-         attributes: [
-                    [
-                      Sequelize.fn(
-                        "COUNT",
-                        Sequelize.fn(
-                          "DISTINCT",
-                          // OLD: per-row CASE, merges already stores this value in "groupIdentifier"
-                          // Sequelize.literal(`
-                          //   CASE
-                          //     WHEN "groupIdentifier" IS NULL OR "groupIdentifier" = 'NA' OR "groupIdentifier" = '' THEN "samplingEventIdentifier"
-                          //     ELSE "groupIdentifier"
-                          //   END
-                          // `)
-                          // NEW: use the column directly
-                          Sequelize.col("groupIdentifier")
-                        )
-                      ),
-                      "count",
-                    ],
-                  ],
-        where: {
-          [Sequelize.Op.and]: arr1,
-        },
-        raw: true,
-      });
-      obj.numberOfUniqueLists = observation[0].count;
-
-      const sample = await Kinnaur.findAll({
-        attributes: [
           [
-            Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier")),
-            "uniqueGroupIdentifier",
+            Sequelize.fn(
+              "COUNT",
+              Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier"))
+            ),
+            "uniqueLists",
           ],
-          "durationMinutes",
-        ],
-        where: {
-          [Sequelize.Op.and]: arr1,
-        },
-        raw: true,
-      });
-      const sampleCount = sample.reduce((acc, obj) => {
-        const durationMinutes = parseInt(obj.durationMinutes);
-        return isNaN(durationMinutes) ? acc : acc + durationMinutes;
-      }, 0);
-      obj.totalNumberOfHours = Math.floor(sampleCount / 60);
-
-      const group = await Kinnaur.findAll({
-        attributes: [
           [
-            Sequelize.fn("DISTINCT", Sequelize.col("observerId")),
-            "uniqueObserverId",
+            Sequelize.fn(
+              "COUNT",
+              Sequelize.fn("DISTINCT", Sequelize.col("observerId"))
+            ),
+            "observers",
           ],
         ],
         where: {
@@ -2771,7 +2858,91 @@ const UserController = {
         },
         raw: true,
       });
-      obj.totalNumberOfObservers = group.length;
+      obj.numberOfObservations = Number(effortRow.observations);
+      obj.numberOfList = effortRow.lists;
+      obj.numberOfUniqueLists = effortRow.uniqueLists;
+      obj.totalNumberOfObservers = Number(effortRow.observers);
+
+      // OLD: pulled every distinct list duration into Node
+      // const sample = await Kinnaur.findAll({
+      //   attributes: [
+      //     [
+      //       Sequelize.fn("DISTINCT", Sequelize.col("groupIdentifier")),
+      //       "uniqueGroupIdentifier",
+      //     ],
+      //     "durationMinutes",
+      //   ],
+      //   where: {
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      //   raw: true,
+      // });
+      // const sampleCount = sample.reduce((acc, obj) => {
+      //   const durationMinutes = parseInt(obj.durationMinutes);
+      //   return isNaN(durationMinutes) ? acc : acc + durationMinutes;
+      // }, 0);
+      // obj.totalNumberOfHours = Math.floor(sampleCount / 60);
+      // OLD: returned one duration row per list, then added them in Node
+      // const durationRows = await Kinnaur.findAll({
+      //   attributes: [
+      //     "groupIdentifier",
+      //     [Sequelize.fn("MIN", Sequelize.col("durationMinutes")), "durationMinutes"],
+      //   ],
+      //   where: {
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      //   group: ["groupIdentifier"],
+      //   raw: true,
+      // });
+      // const sampleCount = durationRows.reduce((acc, row) => {
+      //   const durationMinutes = parseInt(row.durationMinutes, 10);
+      //   return isNaN(durationMinutes) ? acc : acc + durationMinutes;
+      // }, 0);
+      // obj.totalNumberOfHours = Math.floor(sampleCount / 60);
+      const durationInnerSql = db.getQueryInterface().queryGenerator
+        .selectQuery(
+          Kinnaur.getTableName(),
+          {
+            attributes: [
+              "groupIdentifier",
+              [
+                Sequelize.literal(`MIN(
+                  CASE
+                    WHEN "durationMinutes" ~ '^[0-9]+(\\.[0-9]+)?$'
+                    THEN "durationMinutes"::numeric
+                    ELSE NULL
+                  END
+                )`),
+                "durationMinutes",
+              ],
+            ],
+            where: { [Sequelize.Op.and]: arr1 },
+            group: ["groupIdentifier"],
+            tableAs: Kinnaur.name,
+          },
+          Kinnaur
+        )
+        .replace(/;$/, "");
+      const [durationRow] = await db.query(
+        `SELECT COALESCE(SUM("durationMinutes"), 0) AS total_minutes FROM (${durationInnerSql}) AS list_durations`,
+        { type: Sequelize.QueryTypes.SELECT }
+      );
+      obj.totalNumberOfHours = Math.floor(Number(durationRow.total_minutes) / 60);
+
+      // OLD: loaded every distinct observer id into Node
+      // const group = await Kinnaur.findAll({
+      //   attributes: [
+      //     [
+      //       Sequelize.fn("DISTINCT", Sequelize.col("observerId")),
+      //       "uniqueObserverId",
+      //     ],
+      //   ],
+      //   where: {
+      //     [Sequelize.Op.and]: arr1,
+      //   },
+      //   raw: true,
+      // });
+      // obj.totalNumberOfObservers = group.length;
       return res.send({ data: obj });
     } catch (err) {
       res.send({ error: err });

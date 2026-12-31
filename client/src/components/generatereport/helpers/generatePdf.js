@@ -228,9 +228,17 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
 
   const a = document.createElement('a');
   a.href = url;
-  a.download = pdfName;
+  // OLD: report names from KML files can contain dots, so Windows treated
+  // ".Urban_..." as the extension and the download did not open as a PDF
+  // a.download = pdfName;
+  // NEW: always save with a .pdf extension, including names like Bangalore.Urban
+  const downloadName = /\.pdf$/i.test(pdfName) ? pdfName : `${pdfName}.pdf`;
+  a.download = downloadName;
   a.click();
-  URL.revokeObjectURL(url);
+  // OLD: revoking immediately could interrupt the browser download
+  // URL.revokeObjectURL(url);
+  // NEW: keep the blob URL until the browser has started saving the file
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 
   setPdfDownloadStatus("Completed");
   setTimeout(() => {

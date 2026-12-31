@@ -8,6 +8,9 @@ const db = new Sequelize({
   port: (process.env.DB_PORT) || 5432, 
   dialect: "postgres",
   dialectOptions: {
+    // OLD: queries could run until the browser gave up
+    // NEW: stop a stuck report query; this is an app setting, not a DB schema change
+    statement_timeout: 300000,
     ssl: {
       require: true,
       rejectUnauthorized: false, // This setting is required for SSL connections

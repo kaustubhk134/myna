@@ -8,7 +8,10 @@ const COMPLETE = `"allSpeciesReported" = '1'`;
 // OLD: converted the text to a date on every row
 // const DAY = `TO_DATE("observationDate", 'DD-MM-YYYY')`;
 // NEW: the column is already a date
-const DAY = `"observationDate"`;
+// const DAY = `"observationDate"`;
+// Live DB still stores observationDate as DD-MM-YYYY text, so latest-sighting
+// order uses the existing samplingEventDate column. No schema change.
+const DAY = `"samplingEventDate"`;
 
 // Sequelize writes the inner query, so filters (district, dates, map shape)
 // are built and escaped exactly as they are for findAll.
@@ -37,25 +40,57 @@ async function latestSightings(listWhere, speciesWhere, regionColumn) {
   const columns = [regionColumn, "indiaChecklistScientificName", "indiaChecklistCommonName", "uniqueValue"];
   const names = columns.map((c) => `"${c}"`).join(", ");
 
-  // one row per species and list; a list counts as complete if its latest entry is
-  const perList = groupedSql(
+  // OLD: grouped every species/list pair first, which is too large for a city-sized KML
+  // const perList = groupedSql(
+  //   [
+  //     ...columns,
+  //     "groupIdentifier",
+  //     [Sequelize.literal(`(array_agg(${COMPLETE} ORDER BY ${DAY} DESC, "allSpeciesReported"))[1]`), "complete"],
+  //     [Sequelize.literal(`MAX(${DAY})`), "day"],
+  //     [Sequelize.literal(`(array_agg("samplingEventIdentifier" ORDER BY ${DAY} DESC, "allSpeciesReported", "samplingEventIdentifier"))[1]`), "checklist"],
+  //   ],
+  //   speciesWhere,
+  //   [...columns, "groupIdentifier"]
+  // );
+  // const rows = await select(`
+  //   SELECT ${names},
+  //          COUNT(*) FILTER (WHERE "complete") AS "lists",
+  //          TO_CHAR(MAX("day"), 'DD-MM-YYYY') AS "observationDate",
+  //          (array_agg("checklist" ORDER BY "day" DESC, "groupIdentifier"))[1] AS "samplingEventIdentifier"
+  //   FROM (${perList}) AS per_list
+  //   GROUP BY ${names}
+  //   ORDER BY ${names}`);
+  // NEW: count complete lists and keep the latest checklist in two grouped queries
+  const countSql = groupedSql(
     [
       ...columns,
-      "groupIdentifier",
-      [Sequelize.literal(`(array_agg(${COMPLETE} ORDER BY ${DAY} DESC, "allSpeciesReported"))[1]`), "complete"],
+      [Sequelize.literal(`COUNT(DISTINCT "groupIdentifier") FILTER (WHERE ${COMPLETE})`), "lists"],
       [Sequelize.literal(`MAX(${DAY})`), "day"],
-      [Sequelize.literal(`(array_agg("samplingEventIdentifier" ORDER BY ${DAY} DESC, "allSpeciesReported", "samplingEventIdentifier"))[1]`), "checklist"],
     ],
     speciesWhere,
-    [...columns, "groupIdentifier"]
+    columns
+  );
+  const latestSql = groupedSql(
+    [
+      ...columns,
+      "samplingEventIdentifier",
+      [Sequelize.literal(DAY), "day"],
+    ],
+    speciesWhere
   );
   const rows = await select(`
-    SELECT ${names},
-           COUNT(*) FILTER (WHERE "complete") AS "lists",
-           TO_CHAR(MAX("day"), 'DD-MM-YYYY') AS "observationDate",
-           (array_agg("checklist" ORDER BY "day" DESC, "groupIdentifier"))[1] AS "samplingEventIdentifier"
-    FROM (${perList}) AS per_list
-    GROUP BY ${names}
+    SELECT counts.${names.split(", ").join(", counts.")},
+           counts."lists",
+           TO_CHAR(counts."day", 'DD-MM-YYYY') AS "observationDate",
+           latest."samplingEventIdentifier"
+    FROM (${countSql}) AS counts
+    LEFT JOIN (
+      SELECT DISTINCT ON (${names}) ${names}, "samplingEventIdentifier"
+      FROM (${latestSql}) AS sightings
+      ORDER BY ${names}, "day" DESC, "samplingEventIdentifier"
+    ) AS latest
+      ON latest."uniqueValue" = counts."uniqueValue"
+     AND latest."indiaChecklistScientificName" = counts."indiaChecklistScientificName"
     ORDER BY ${names}`);
 
   const unique = new Map();
@@ -75,16 +110,24 @@ async function mostCommon(listWhere, speciesWhere, extraListColumns = []) {
   const columns = ["indiaChecklistScientificName", "indiaChecklistCommonName", "uniqueValue"];
   const names = columns.map((c) => `"${c}"`).join(", ");
 
-  const perList = groupedSql(
-    [...columns, [Sequelize.literal(`bool_or(${COMPLETE})`), "complete"]],
-    speciesWhere,
-    [...columns, "groupIdentifier", ...extraListColumns]
-  );
+  // OLD: grouped every species/list pair first, which is too large for a city-sized KML
+  // const perList = groupedSql(
+  //   [...columns, [Sequelize.literal(`bool_or(${COMPLETE})`), "complete"]],
+  //   speciesWhere,
+  //   [...columns, "groupIdentifier", ...extraListColumns]
+  // );
+  // const rows = await select(`
+  //   SELECT ${names}, COUNT(*) FILTER (WHERE "complete") AS "lists"
+  //   FROM (${perList}) AS per_list
+  //   GROUP BY ${names}
+  //   ORDER BY ${names}`);
+  // NEW: one grouped count per species
   const rows = await select(`
-    SELECT ${names}, COUNT(*) FILTER (WHERE "complete") AS "lists"
-    FROM (${perList}) AS per_list
-    GROUP BY ${names}
-    ORDER BY ${names}`);
+    ${groupedSql(
+      [...columns, [Sequelize.literal(`COUNT(DISTINCT "groupIdentifier") FILTER (WHERE ${COMPLETE})`), "lists"]],
+      speciesWhere,
+      columns
+    )}`);
 
   const counts = {};
   const unique = new Map();

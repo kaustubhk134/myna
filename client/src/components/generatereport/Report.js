@@ -29,6 +29,8 @@ import "./style.css";
 import CloseIcon from "@mui/icons-material/Close";
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ReoprtSkeleton from "./ReoprtSkeleton";
+import ReportStatus, { useReportStatus } from "./ReportStatus";
+import { REPORT_SECTION_COUNT } from "../../redux/reportStatus";
 import TableForEffortVariables from "./reportcomponents/TableForEffortVariables";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { calculateCentroid, calculateZoom, createTrackMiddlewareForPdfGenerate } from "./helpers/helperFunctions";
@@ -139,6 +141,18 @@ function Report(props) {
   const [gridBounds, setGridBounds] = useState({ latMin: 0, latMax: 0, lngMin: 0, lngMax: 0 });
   const [polygonData, setPolygonData] = useState([]);
   const [isBarChartloaded, setIsBarChartloaded] = useState(false);
+  const reportRequestStatus = useReportStatus();
+  // OLD: download became available as soon as species counts arrived
+  // const isReportReady = Boolean(getCountByScientificName?.total);
+  // NEW: wait until the visible report sections, and uploaded-area requests, have finished
+  const uploadedSectionsReady =
+    !props.isUploadedAreaReport ||
+    reportRequestStatus.done + reportRequestStatus.failed >= REPORT_SECTION_COUNT;
+  const isReportReady =
+    getCountByScientificName?.total !== undefined &&
+    completeListOfSpeciesFetchSuccessFully &&
+    isBarChartloaded &&
+    uploadedSectionsReady;
   const [showHeatMap, setShowHeatMap] = useState(false);
   const [polygonsCount, setPolygonsCount] = useState(null);
   const [stateName, setStateName] = useState(false);
@@ -1072,7 +1086,9 @@ function Report(props) {
 
   const handleDownloadClick = async () => {
     if (isPdfGenerating || changeLayoutForReport) return;
-    if (!getCountByScientificName?.total) return;
+    // OLD: download could start before the rest of the report data arrived
+    // if (!getCountByScientificName?.total) return;
+    if (!isReportReady) return;
 
     setIsPdfGenerating(true);
     setPdfDownloadStatus("Preparing report...");
@@ -1395,7 +1411,9 @@ function Report(props) {
                             ],
                           }}
                         >
-                          {getCountByScientificName?.total &&
+                          {/* OLD: download icon appeared as soon as counts arrived */}
+                          {/* {getCountByScientificName?.total && */}
+                          {isReportReady &&
                             <FileDownloadOutlinedIcon
                               onClick={handleDownloadClick}
                               style={{
@@ -2050,7 +2068,15 @@ function Report(props) {
             </div>
           </div>
         ) : (
-          <ReoprtSkeleton />
+          <>
+            {props.isUploadedAreaReport && (
+              <ReportStatus
+                onRetry={() => props.onRetryReport?.({ preventDefault() {} })}
+                onBack={closeHandler}
+              />
+            )}
+            <ReoprtSkeleton />
+          </>
         )}
       </div>
 
@@ -2060,7 +2086,8 @@ function Report(props) {
 
         <div className="px-4 text-right gandhi-family">
           <button
-            disabled={!getCountByScientificName?.total || isPdfGenerating}
+            // OLD: disabled={!getCountByScientificName?.total || isPdfGenerating}
+            disabled={!isReportReady || isPdfGenerating}
             onClick={handleDownloadClick}
             className=" min-w-[145px] text-right mt-4  px-4 py-2 bg-white-50 outline-none border border-indigo-100 rounded text-indigo-500 font-medium hover:bg-[#DAB830] hover:text-white transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
